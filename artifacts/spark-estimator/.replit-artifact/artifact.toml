@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Spark Homes Estimator"
+version = "1.0.0"
+id = "artifacts/spark-estimator"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25213
+
+[services.development]
+run = "pnpm --filter @workspace/spark-estimator run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/spark-estimator", "run", "build" ]
+publicDir = "artifacts/spark-estimator/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25213"
+BASE_PATH = "/"

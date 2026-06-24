@@ -1,0 +1,19 @@
+{
+  "name": "Spark Homes Field Estimator",
+  "short_name": "Spark Estimator",
+  "description": "Mobile-first repair cost estimator for property walkthroughs",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#E05820",
+  "orientation": "portrait-primary",
+  "categories": ["business", "utilities"],
+  "icons": [
+    {
+      "src": "./logo.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

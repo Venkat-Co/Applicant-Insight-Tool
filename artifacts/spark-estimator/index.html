@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#E05820" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Spark Estimator" />
+  <title>Spark Homes — Field Estimator</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif']}}}};</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{height:100%;overflow:hidden;background:#09090b}
+    input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{display:none}
+    input[type=checkbox].ck{
+      appearance:none;-webkit-appearance:none;width:22px;height:22px;
+      border:2px solid #3f3f46;border-radius:6px;cursor:pointer;
+      position:relative;flex-shrink:0;transition:all .15s;
+    }
+    input[type=checkbox].ck:checked{background:#E05820;border-color:#E05820}
+    input[type=checkbox].ck:checked::after{
+      content:'';position:absolute;left:5px;top:2px;
+      width:7px;height:11px;border:2.5px solid #fff;
+      border-top:none;border-left:none;transform:rotate(45deg);
+    }
+    input[type=checkbox].ok{
+      appearance:none;-webkit-appearance:none;width:18px;height:18px;
+      border:2px solid #3f3f46;border-radius:4px;cursor:pointer;
+      position:relative;flex-shrink:0;transition:all .15s;
+    }
+    input[type=checkbox].ok:checked{background:#22c55e;border-color:#22c55e}
+    input[type=checkbox].ok:checked::after{
+      content:'';position:absolute;left:3px;top:1px;
+      width:6px;height:9px;border:2px solid #fff;
+      border-top:none;border-left:none;transform:rotate(45deg);
+    }
+    .qty{width:52px;background:#27272a;border:1.5px solid #3f3f46;border-radius:6px;
+      color:#fff;text-align:center;padding:5px 2px;font-size:14px;font-family:inherit}
+    .qty:focus{outline:none;border-color:#E05820}
+    [x-cloak]{display:none!important}
+    .pb-safe{padding-bottom:max(env(safe-area-inset-bottom,0px),4px)}
+    .pt-safe{padding-top:max(env(safe-area-inset-top,0px),0px)}
+    @keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    .up{animation:up .2s ease-out}
+    ::-webkit-scrollbar{width:3px}
+    ::-webkit-scrollbar-track{background:#18181b}
+    ::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:2px}
+  </style>
+</head>
+<body x-data="app()" x-init="init()" x-cloak class="font-sans text-white flex flex-col" style="height:100dvh;max-width:480px;margin:0 auto;">
+
+  <!-- HEADER -->
+  <header class="bg-zinc-900 border-b border-zinc-800 flex-shrink-0 pt-safe">
+    <div class="flex items-center justify-between px-4 py-2.5">
+      <img src="./logo.png" alt="Spark Homes" class="h-7 object-contain object-left" style="filter:brightness(0) invert(1);max-width:160px" />
+      <div class="text-right" x-show="cur">
+        <div class="text-[10px] text-zinc-500 uppercase tracking-wider leading-none mb-0.5">Total Estimate</div>
+        <div class="text-lg font-black leading-none" style="color:#E05820" x-text="$c(total())"></div>
+      </div>
+    </div>
+    <div x-show="cur && activeTab==='estimate'" class="px-4 pb-2.5">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] text-zinc-500" x-text="prog().done+'/'+prog().total+' groups reviewed'"></span>
+        <span class="text-[11px] font-bold" :style="prog().done===prog().total?'color:#22c55e':'color:#E05820'" x-text="Math.round(prog().done/Math.max(prog().total,1)*100)+'%'"></span>
+      </div>
+      <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+        <div class="h-full rounded-full transition-all duration-500" style="background:#E05820"
+             :style="'width:'+Math.round(prog().done/Math.max(prog().total,1)*100)+'%'"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="flex-1 overflow-y-auto bg-zinc-950">
+
+    <!-- PROJECTS TAB -->
+    <div x-show="activeTab==='projects'" class="p-4 pb-28">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-xl font-bold">Projects</h2>
+        <button @click="showNew=true" class="text-sm font-semibold px-4 py-2 rounded-xl text-white active:opacity-75" style="background:#E05820">+ New</button>
+      </div>
+      <div class="space-y-3">
+        <template x-for="p in projects" :key="p.id">
+          <div @click="selP(p.id)" class="bg-zinc-900 rounded-2xl p-4 border cursor-pointer active:opacity-80" :class="curId===p.id?'border-[#E05820]':'border-zinc-800'">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="font-bold truncate text-sm" x-text="p.name"></div>
+                <div class="text-xs text-zinc-500 truncate mt-0.5" x-text="p.address||'No address set'"></div>
+                <div class="text-[10px] text-zinc-700 mt-1" x-text="fmtDate(p.createdAt)"></div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xl font-black" style="color:#E05820" x-text="$c(cTotal(p))"></div>
+                <div class="text-xs text-zinc-600 mt-1"><span x-text="cProg(p).done"></span>/<span x-text="cProg(p).total"></span> groups</div>
+              </div>
+            </div>
+            <div class="mt-3 h-1 bg-zinc-800 rounded-full overflow-hidden">
+              <div class="h-full rounded-full" style="background:#E05820" :style="'width:'+Math.round(cProg(p).done/Math.max(cProg(p).total,1)*100)+'%'"></div>
+            </div>
+            <div class="flex items-center justify-end gap-4 mt-3 pt-3 border-t border-zinc-800/60">
+              <button @click.stop="dupP(p.id)" class="text-xs text-zinc-500 active:text-zinc-300">Duplicate</button>
+              <button @click.stop="delPC(p.id)" class="text-xs text-red-500 active:text-red-300">Delete</button>
+              <button @click.stop="selP(p.id);activeTab='estimate'" class="text-xs font-semibold active:opacity-70" style="color:#E05820">Open →</button>
+            </div>
+          </div>
+        </template>
+        <div x-show="!projects.length" class="text-center py-20">
+          <div class="text-6xl mb-4">🏠</div>
+          <div class="text-zinc-300 font-bold mb-2">No projects yet</div>
+          <div class="text-sm text-zinc-600 mb-6">Create a project for each property walkthrough</div>
+          <button @click="showNew=true" class="text-white text-sm font-bold px-6 py-3 rounded-xl active:opacity-80" style="background:#E05820">Create First Project</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ESTIMATE TAB -->
+    <div x-show="activeTab==='estimate'" class="pb-28">
+      <div x-show="!cur" class="text-center py-20">
+        <div class="text-6xl mb-4">📋</div>
+        <div class="text-zinc-400 mb-4">No project selected</div>
+        <button @click="activeTab='projects'" class="text-white text-sm font-bold px-6 py-3 rounded-xl" style="background:#E05820">Go to Projects</button>
+      </div>
+      <div x-show="cur">
+        <!-- Project bar -->
+        <div class="bg-zinc-900 border-b border-zinc-800 px-4 py-2.5 flex items-center justify-between">
+          <div class="flex-1 min-w-0 mr-3">
+            <div class="font-bold text-sm truncate" x-text="cur?.name"></div>
+            <div class="text-xs text-zinc-500 truncate" x-text="cur?.address||'Tap Edit to add address'"></div>
+          </div>
+          <button @click="showEdit=true" class="text-xs font-semibold shrink-0 active:opacity-70" style="color:#E05820">Edit</button>
+        </div>
+        <!-- Add Room panel -->
+        <div class="bg-zinc-900 border-b border-zinc-800 px-4 py-3">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2.5">Add Room</div>
+          <div class="flex flex-wrap gap-2">
+            <button @click="addRoom('bathroom')" class="flex items-center gap-1.5 bg-zinc-800 border border-zinc-700 text-xs font-medium px-3 py-1.5 rounded-lg active:opacity-70">🚿 Bathroom</button>
+            <button @click="addRoom('bedroom')" class="flex items-center gap-1.5 bg-zinc-800 border border-zinc-700 text-xs font-medium px-3 py-1.5 rounded-lg active:opacity-70">🛏 Bedroom</button>
+            <button @click="addRoom('living')" class="flex items-center gap-1.5 bg-zinc-800 border border-zinc-700 text-xs font-medium px-3 py-1.5 rounded-lg active:opacity-70">🛋 Living Area</button>
+            <button @click="addRoom('kitchen')" class="flex items-center gap-1.5 bg-zinc-800 border border-zinc-700 text-xs font-medium px-3 py-1.5 rounded-lg active:opacity-70">🍳 Kitchen</button>
+          </div>
+        </div>
+
+        <!-- Room instances -->
+        <template x-for="room in (cur?.rooms||[])" :key="room.id">
+          <div class="border-b border-zinc-800">
+            <div class="bg-zinc-900 flex items-center px-4 py-3 gap-2">
+              <button @click="togS(room.id)" class="flex items-center gap-2 flex-1 text-left min-w-0">
+                <span class="text-base shrink-0" x-text="rIcon(room.type)"></span>
+                <span class="font-bold text-sm truncate flex-1" x-text="room.label"></span>
+                <span class="text-sm font-black shrink-0 mr-1" style="color:#E05820" x-text="$c(rTotal(room))"></span>
+                <svg class="w-4 h-4 text-zinc-500 shrink-0 transition-transform duration-200" :class="oS[room.id]?'rotate-180':''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+              <button @click="rmRoom(room.id)" class="text-red-500 text-xs font-bold active:opacity-70 shrink-0 ml-1">✕</button>
+            </div>
+            <div x-show="oS[room.id]" x-transition>
+              <template x-for="g in rGroups(room.type)" :key="g.id">
+                <div>
+                  <div class="bg-zinc-950 border-t border-zinc-800/40 px-4 py-2.5 flex items-center gap-2">
+                    <button @click="togG(room.id,g.id)" class="flex items-center gap-2 flex-1 text-left min-w-0">
+                      <span class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex-1" x-text="g.label"></span>
+                      <span x-show="gSub(cur,room.id+'_'+g.id)>0" class="text-xs text-zinc-600 mr-1" x-text="$c(gSub(cur,room.id+'_'+g.id))"></span>
+                      <svg class="w-3.5 h-3.5 text-zinc-700 shrink-0 transition-transform" :class="oG[room.id+'_'+g.id]?'rotate-180':''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <label class="flex items-center gap-1 shrink-0 ml-1" @click.stop>
+                      <input type="checkbox" class="ok" :checked="isNA(cur,room.id+'_'+g.id)" @change="togNA(cur,room.id+'_'+g.id)" />
+                      <span class="text-[10px] text-zinc-500">OK</span>
+                    </label>
+                    <div class="w-2 h-2 rounded-full shrink-0" :class="gRev(cur,room.id+'_'+g.id,g.items)?'bg-green-500':'bg-zinc-800'"></div>
+                  </div>
+                  <div x-show="oG[room.id+'_'+g.id]&&!isNA(cur,room.id+'_'+g.id)" x-transition class="bg-black/20">
+                    <template x-for="iid in filtI(cur,room.id+'_'+g.id,g.items)" :key="iid">
+                      <div class="px-4 py-2.5 border-t border-zinc-900 flex items-center gap-2">
+                        <input type="checkbox" class="ck" :checked="iChk(cur,room.id+'_'+g.id,iid)" @change="togI(cur,room.id+'_'+g.id,iid)" />
+                        <div class="flex-1 min-w-0">
+                          <div class="text-sm leading-tight" x-text="PL[iid]?.name"></div>
+                          <button @click="openPM(room.id+'_'+g.id,iid)" class="text-[11px] text-zinc-500 active:text-[#E05820] mt-0.5 text-left">
+                            $<span x-text="effP(cur,iid).toFixed(2)"></span> / <span x-text="PL[iid]?.unit"></span><span x-show="cur?.po?.[iid]!=null" class="text-[#E05820] ml-0.5">*</span>
+                          </button>
+                        </div>
+                        <input type="number" class="qty" :value="iQty(cur,room.id+'_'+g.id,iid)" @input="setQty(cur,room.id+'_'+g.id,iid,+$event.target.value)" min="0" />
+                        <div class="text-right" style="min-width:60px"><div class="text-sm font-bold" :class="iChk(cur,room.id+'_'+g.id,iid)?'text-white':'text-zinc-700'" x-text="$c(iTotal(cur,room.id+'_'+g.id,iid))"></div></div>
+                        <button @click="delI(cur,room.id+'_'+g.id,iid)" class="text-zinc-800 active:text-red-500 ml-0.5 shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                      </div>
+                    </template>
+                    <template x-for="ci in (cur?.ci?.[room.id+'_'+g.id]||[])" :key="ci.id">
+                      <div class="px-4 py-2.5 border-t border-zinc-900 flex items-center gap-2">
+                        <input type="checkbox" class="ck" :checked="ci.on" @change="ci.on=!ci.on;save()" />
+                        <div class="flex-1 min-w-0"><div class="text-sm leading-tight" x-text="ci.name"></div><div class="text-[11px] text-zinc-500 mt-0.5">$<span x-text="ci.cost.toFixed(2)"></span> / <span x-text="ci.unit"></span></div></div>
+                        <input type="number" class="qty" :value="ci.qty" @input="ci.qty=+$event.target.value;save()" min="0" />
+                        <div class="text-right" style="min-width:60px"><div class="text-sm font-bold" :class="ci.on?'text-white':'text-zinc-700'" x-text="$c(ci.on?ci.qty*ci.cost:0)"></div></div>
+                        <button @click="rmCI(cur,room.id+'_'+g.id,ci.id)" class="text-zinc-800 active:text-red-500 ml-0.5 shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                      </div>
+                    </template>
+                    <div class="px-4 py-2 border-t border-zinc-900">
+                      <button @click="showAI={gk:room.id+'_'+g.id}" class="text-[11px] font-semibold flex items-center gap-1 active:opacity-70" style="color:#E05820">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Add Custom Item
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- Fixed sections -->
+        <template x-for="sec in SECS" :key="sec.id">
+          <div class="border-b border-zinc-800">
+            <button @click="togS(sec.id)" class="w-full bg-zinc-900 px-4 py-3.5 flex items-center gap-3 text-left active:opacity-80">
+              <span class="text-lg shrink-0" x-text="sec.icon"></span>
+              <div class="flex-1 min-w-0">
+                <div class="font-bold text-sm" x-text="sec.label"></div>
+                <div class="text-[11px] text-zinc-600 mt-0.5" x-text="sProg(cur,sec.id)"></div>
+              </div>
+              <span class="text-sm font-black shrink-0 mr-1" style="color:#E05820" x-text="$c(sTotal(cur,sec.id))"></span>
+              <svg class="w-4 h-4 text-zinc-500 shrink-0 transition-transform duration-200" :class="oS[sec.id]?'rotate-180':''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div x-show="oS[sec.id]" x-transition>
+              <template x-for="g in sec.groups" :key="g.id">
+                <div>
+                  <div class="bg-zinc-950 border-t border-zinc-800/40 px-4 py-2.5 flex items-center gap-2">
+                    <button @click="togG(sec.id,g.id)" class="flex items-center gap-2 flex-1 text-left min-w-0">
+                      <span class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex-1" x-text="g.label"></span>
+                      <span x-show="gSub(cur,sec.id+'_'+g.id)>0" class="text-xs text-zinc-600 mr-1" x-text="$c(gSub(cur,sec.id+'_'+g.id))"></span>
+                      <svg class="w-3.5 h-3.5 text-zinc-700 shrink-0 transition-transform" :class="oG[sec.id+'_'+g.id]?'rotate-180':''" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <label class="flex items-center gap-1 shrink-0 ml-1" @click.stop>
+                      <input type="checkbox" class="ok" :checked="isNA(cur,sec.id+'_'+g.id)" @change="togNA(cur,sec.id+'_'+g.id)" />
+                      <span class="text-[10px] text-zinc-500">OK</span>
+                    </label>
+                    <div class="w-2 h-2 rounded-full shrink-0" :class="gRev(cur,sec.id+'_'+g.id,g.items)?'bg-green-500':'bg-zinc-800'"></div>
+                  </div>
+                  <div x-show="oG[sec.id+'_'+g.id]&&!isNA(cur,sec.id+'_'+g.id)" x-transition class="bg-black/20">
+                    <template x-for="iid in filtI(cur,sec.id+'_'+g.id,g.items)" :key="iid">
+                      <div class="px-4 py-2.5 border-t border-zinc-900 flex items-center gap-2">
+                        <input type="checkbox" class="ck" :checked="iChk(cur,sec.id+'_'+g.id,iid)" @change="togI(cur,sec.id+'_'+g.id,iid)" />
+                        <div class="flex-1 min-w-0">
+                          <div class="text-sm leading-tight" x-text="PL[iid]?.name"></div>
+                          <button @click="openPM(sec.id+'_'+g.id,iid)" class="text-[11px] text-zinc-500 active:text-[#E05820] mt-0.5 text-left">
+                            $<span x-text="effP(cur,iid).toFixed(2)"></span> / <span x-text="PL[iid]?.unit"></span><span x-show="cur?.po?.[iid]!=null" class="text-[#E05820] ml-0.5">*</span>
+                          </button>
+                        </div>
+                        <input type="number" class="qty" :value="iQty(cur,sec.id+'_'+g.id,iid)" @input="setQty(cur,sec.id+'_'+g.id,iid,+$event.target.value)" min="0" />
+                        <div class="text-right" style="min-width:60px"><div class="text-sm font-bold" :class="iChk(cur,sec.id+'_'+g.id,iid)?'text-white':'text-zinc-700'" x-text="$c(iTotal(cur,sec.id+'_'+g.id,iid))"></div></div>
+                        <button @click="delI(cur,sec.id+'_'+g.id,iid)" class="text-zinc-800 active:text-red-500 ml-0.5 shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                      </div>
+                    </template>
+                    <template x-for="ci in (cur?.ci?.[sec.id+'_'+g.id]||[])" :key="ci.id">
+                      <div class="px-4 py-2.5 border-t border-zinc-900 flex items-center gap-2">
+                        <input type="checkbox" class="ck" :checked="ci.on" @change="ci.on=!ci.on;save()" />
+                        <div class="flex-1 min-w-0"><div class="text-sm leading-tight" x-text="ci.name"></div><div class="text-[11px] text-zinc-500 mt-0.5">$<span x-text="ci.cost.toFixed(2)"></span> / <span x-text="ci.unit"></span></div></div>
+                        <input type="number" class="qty" :value="ci.qty" @input="ci.qty=+$event.target.value;save()" min="0" />
+                        <div class="text-right" style="min-width:60px"><div class="text-sm font-bold" :class="ci.on?'text-white':'text-zinc-700'" x-text="$c(ci.on?ci.qty*ci.cost:0)"></div></div>
+                        <button @click="rmCI(cur,sec.id+'_'+g.id,ci.id)" class="text-zinc-800 active:text-red-500 ml-0.5 shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                      </div>
+                    </template>
+                    <div class="px-4 py-2 border-t border-zinc-900">
+                      <button @click="showAI={gk:sec.id+'_'+g.id}" class="text-[11px] font-semibold flex items-center gap-1 active:opacity-70" style="color:#E05820">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Add Custom Item
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- Notes -->
+        <div class="p-4">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Site Notes</div>
+          <textarea class="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-sm text-white resize-none focus:outline-none focus:border-[#E05820]" rows="3"
+                    placeholder="General notes, access info, agent observations..."
+                    :value="cur?.notes||''" @input="if(cur){cur.notes=$event.target.value;save()}"></textarea>
+        </div>
+        <div class="px-4 pb-4">
+          <button @click="exportZip()" class="w-full text-white font-bold py-4 rounded-2xl active:opacity-80 flex items-center justify-center gap-2 text-sm" style="background:#E05820">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Export ZIP — Excel + Photos
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHOTOS TAB -->
+    <div x-show="activeTab==='photos'" class="p-4 pb-28">
+      <div x-show="!cur" class="text-center py-20"><div class="text-5xl mb-3">📷</div><div class="text-zinc-500">Select a project to add photos</div></div>
+      <div x-show="cur">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl font-bold">Photos <span class="text-base text-zinc-600 font-normal" x-text="'('+(cur?.photos||[]).length+')'"></span></h2>
+          <label class="text-white text-sm font-bold px-4 py-2 rounded-xl cursor-pointer active:opacity-80" style="background:#E05820">
+            <input type="file" accept="image/*" capture="environment" class="hidden" @change="addPhoto($event)" multiple />+ Photo
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <template x-for="ph in (cur?.photos||[])" :key="ph.id">
+            <div class="relative rounded-xl overflow-hidden bg-zinc-900 cursor-pointer" style="aspect-ratio:1" @click="viewPh=ph">
+              <img :src="ph.dataUrl" class="w-full h-full object-cover" loading="lazy" />
+              <div class="absolute bottom-0 left-0 right-0 p-2" style="background:linear-gradient(transparent,rgba(0,0,0,.85))">
+                <div class="text-xs text-white truncate" x-text="ph.caption||fmtDate(ph.ts)"></div>
+                <div x-show="ph.sn" class="text-[10px] mt-0.5 truncate font-mono" style="color:#E05820"># <span x-text="ph.sn"></span></div>
+              </div>
+              <button @click.stop="rmPhoto(ph.id)" class="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center text-white active:opacity-70" style="background:rgba(0,0,0,.6)">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </template>
+        </div>
+        <div x-show="!(cur?.photos||[]).length" class="text-center py-16">
+          <div class="text-5xl mb-3">📸</div>
+          <div class="text-zinc-400 text-sm mb-1">No photos yet</div>
+          <div class="text-zinc-700 text-xs">Capture HVAC data plates, damage, appliances</div>
+        </div>
+        <div class="mt-5 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex gap-3">
+          <div class="text-xl shrink-0">💡</div>
+          <div>
+            <div class="text-sm font-semibold mb-1">Serial Number Detection</div>
+            <div class="text-xs text-zinc-500">Photograph HVAC units and water heater data plates clearly. Serial numbers detected from the filename appear highlighted in orange — useful for age and warranty lookups when scheduling service.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEAL ANALYZER TAB -->
+    <div x-show="activeTab==='deal'" class="p-4 pb-28">
+      <div x-show="!cur" class="text-center py-20"><div class="text-5xl mb-3">📊</div><div class="text-zinc-500">Select a project first</div></div>
+      <div x-show="cur">
+        <h2 class="text-xl font-bold mb-0.5">Deal Analyzer</h2>
+        <p class="text-xs text-zinc-500 mb-5">70% Rule — Know your max offer before you write it</p>
+        <div class="rounded-2xl p-4 mb-4 border border-zinc-700 bg-zinc-900">
+          <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-1">Repair Estimate (live from walkthrough)</div>
+          <div class="text-3xl font-black" style="color:#E05820" x-text="$c(total())"></div>
+          <div class="text-xs text-zinc-600 mt-1">Updates automatically as you check items</div>
+        </div>
+        <div class="space-y-3 mb-5">
+          <div>
+            <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">After Repair Value (ARV)</label>
+            <div class="relative mt-1.5"><span class="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 font-semibold">$</span>
+              <input type="number" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl pl-8 pr-4 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                     :value="cur?.arv||''" @input="if(cur){cur.arv=+$event.target.value;save()}" placeholder="0" /></div>
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Your Offer / Purchase Price</label>
+            <div class="relative mt-1.5"><span class="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 font-semibold">$</span>
+              <input type="number" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl pl-8 pr-4 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                     :value="cur?.pp||''" @input="if(cur){cur.pp=+$event.target.value;save()}" placeholder="0" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Hold (months)</label>
+              <input type="number" min="0" step="0.5" class="w-full mt-1.5 bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                     :value="cur?.hm??3" @input="if(cur){cur.hm=+$event.target.value;save()}" />
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">$/month</label>
+              <div class="relative mt-1.5"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">$</span>
+                <input type="number" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl pl-7 pr-3 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                       :value="cur?.hcpm??2500" @input="if(cur){cur.hcpm=+$event.target.value;save()}" /></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Agent Fee %</label>
+              <input type="number" min="0" max="15" step="0.5" class="w-full mt-1.5 bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                     :value="cur?.af??6" @input="if(cur){cur.af=+$event.target.value;save()}" />
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Closing %</label>
+              <input type="number" min="0" max="10" step="0.5" class="w-full mt-1.5 bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3.5 text-white font-bold text-lg focus:outline-none focus:border-[#E05820]"
+                     :value="cur?.cc??1.5" @input="if(cur){cur.cc=+$event.target.value;save()}" />
+            </div>
+          </div>
+        </div>
+        <div x-show="(cur?.arv||0)>0" class="space-y-3">
+          <div class="bg-zinc-900 rounded-2xl p-4 border" :class="deal().ofvmao<0?'border-green-500/40':'border-red-500/40'">
+            <div class="flex items-start justify-between mb-3">
+              <div><div class="text-[10px] text-zinc-500 uppercase tracking-widest">Maximum Allowable Offer</div><div class="text-[10px] text-zinc-700 mt-0.5">ARV × 70% − Repairs</div></div>
+              <div class="text-2xl font-black" :class="deal().mao>0?'text-white':'text-red-400'" x-text="$c(deal().mao)"></div>
+            </div>
+            <div class="flex items-center justify-between text-sm mb-2"><span class="text-zinc-500">Your offer</span><span class="font-bold" x-text="$c(cur?.pp||0)"></span></div>
+            <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-500" :class="deal().ofvmao<0?'bg-green-500':'bg-red-500'" :style="'width:'+Math.min(100,Math.max(3,deal().ofpct))+'%'"></div>
+            </div>
+            <div class="mt-1.5 text-xs font-bold" :class="deal().ofvmao<0?'text-green-400':'text-red-400'"
+                 x-text="deal().ofvmao<0?'✓ '+$c(Math.abs(deal().ofvmao))+' under MAO':'✗ '+$c(deal().ofvmao)+' over MAO'"></div>
+          </div>
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+            <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3">Cost Breakdown</div>
+            <div class="space-y-2.5 text-sm">
+              <div class="flex justify-between"><span class="text-zinc-400">Purchase Price</span><span class="font-semibold" x-text="$c(cur?.pp||0)"></span></div>
+              <div class="flex justify-between"><span class="text-zinc-400">Repairs</span><span class="font-semibold" x-text="$c(total())"></span></div>
+              <div class="flex justify-between"><span class="text-zinc-400">Holding Costs</span><span class="font-semibold" x-text="$c(deal().hc)"></span></div>
+              <div class="flex justify-between"><span class="text-zinc-400">Agent Fees (<span x-text="cur?.af??6"></span>%)</span><span class="font-semibold" x-text="$c(deal().aff)"></span></div>
+              <div class="flex justify-between"><span class="text-zinc-400">Closing Costs (<span x-text="cur?.cc??1.5"></span>%)</span><span class="font-semibold" x-text="$c(deal().clf)"></span></div>
+              <div class="border-t border-zinc-800 pt-2 flex justify-between font-bold"><span>Total Out-of-Pocket</span><span x-text="$c(deal().tot)"></span></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
+              <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5">Net Profit</div>
+              <div class="text-2xl font-black" :class="deal().profit>0?'text-green-400':'text-red-400'" x-text="$c(deal().profit)"></div>
+            </div>
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
+              <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5">ROI</div>
+              <div class="text-2xl font-black" :class="deal().roi>0?'text-green-400':'text-red-400'" x-text="deal().roi.toFixed(1)+'%'"></div>
+            </div>
+          </div>
+          <div class="rounded-2xl p-5 text-center" :class="deal().bg">
+            <div class="text-4xl mb-2" x-text="deal().icon"></div>
+            <div class="text-2xl font-black mb-1" x-text="deal().rating"></div>
+            <div class="text-sm opacity-75" x-text="deal().desc"></div>
+          </div>
+        </div>
+        <div x-show="!(cur?.arv>0)" class="text-center py-10">
+          <div class="text-4xl mb-3">📊</div>
+          <div class="text-zinc-500 text-sm">Enter the ARV above to see your deal analysis</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div x-show="activeTab==='settings'" class="p-4 pb-28">
+      <h2 class="text-xl font-bold mb-1">Settings</h2>
+      <p class="text-xs text-zinc-500 mb-5">Global price defaults. Per-project overrides (*) always take priority.</p>
+      <template x-for="sec in GSECS" :key="sec.id">
+        <div class="mb-5">
+          <div class="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2" x-text="sec.label"></div>
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+            <template x-for="(iid,idx) in sec.items" :key="iid">
+              <div class="flex items-center gap-3 px-3 py-2.5" :class="idx>0?'border-t border-zinc-800':''">
+                <div class="flex-1 min-w-0"><div class="text-sm truncate" x-text="PL[iid]?.name"></div><div class="text-[10px] text-zinc-600" x-text="PL[iid]?.unit"></div></div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <span class="text-zinc-500 text-sm">$</span>
+                  <input type="number" min="0" step="0.01" class="w-20 bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-sm text-white text-right focus:outline-none focus:border-[#E05820]"
+                         :value="gp[iid]??PL[iid]?.cost" @change="setGP(iid,+$event.target.value)" />
+                  <button x-show="gp[iid]!=null" @click="resetGP(iid)" class="text-xs text-zinc-600 active:text-[#E05820]">↺</button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mt-4">
+        <img src="./logo.png" alt="Spark Homes" class="h-6 object-contain object-left mb-3" style="filter:brightness(0) invert(1)" />
+        <div class="text-xs text-zinc-600">Spark Homes Field Estimator v1.0</div>
+        <div class="text-xs text-zinc-700 mt-0.5">All data stored locally on device. Works fully offline.</div>
+        <button @click="exportJSON()" class="mt-3 text-xs font-semibold active:opacity-70" style="color:#E05820">Export backup (JSON) →</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bg-zinc-900 border-t border-zinc-800 flex-shrink-0 pb-safe">
+    <div class="flex">
+      <template x-for="tab in TABS" :key="tab.id">
+        <button @click="activeTab=tab.id" class="flex-1 flex flex-col items-center gap-1 py-2.5 transition-colors"
+                :class="activeTab===tab.id?'text-[#E05820]':'text-zinc-500'">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" x-html="tab.icon"></svg>
+          <span class="text-[10px] font-semibold" x-text="tab.label"></span>
+        </button>
+      </template>
+    </div>
+  </nav>
+
+  <!-- MODALS -->
+  <div x-show="showNew" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showNew=false" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-lg font-bold mb-4">New Project</h3>
+      <div class="space-y-3 mb-5">
+        <input type="text" x-model="np.name" placeholder="Property name (e.g. 1234 Oak St)"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+        <input type="text" x-model="np.addr" placeholder="Full address (optional)"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+      </div>
+      <div class="flex gap-3">
+        <button @click="showNew=false" class="flex-1 bg-zinc-800 font-semibold py-3.5 rounded-xl text-zinc-300 active:opacity-70">Cancel</button>
+        <button @click="createP()" :disabled="!np.name.trim()" class="flex-1 font-bold py-3.5 rounded-xl text-white active:opacity-80 disabled:opacity-40" style="background:#E05820">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <div x-show="showEdit" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showEdit=false" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-lg font-bold mb-4">Edit Project</h3>
+      <div class="space-y-3 mb-5">
+        <input type="text" :value="cur?.name||''" @input="if(cur){cur.name=$event.target.value;save()}" placeholder="Property name"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+        <input type="text" :value="cur?.address||''" @input="if(cur){cur.address=$event.target.value;save()}" placeholder="Full address"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+      </div>
+      <button @click="showEdit=false" class="w-full font-bold py-3.5 rounded-xl text-white active:opacity-80" style="background:#E05820">Done</button>
+    </div>
+  </div>
+
+  <div x-show="showAI" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showAI=null" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-lg font-bold mb-4">Add Custom Item</h3>
+      <div class="space-y-3 mb-5">
+        <input type="text" x-model="ni.name" placeholder="Item description"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+        <div class="grid grid-cols-2 gap-3">
+          <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500">$</span>
+            <input type="number" x-model="ni.cost" placeholder="Unit cost" min="0" step="0.01"
+                   class="w-full bg-zinc-800 border border-zinc-700 rounded-xl pl-8 pr-3 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" /></div>
+          <input type="text" x-model="ni.unit" placeholder="Unit (ea., sqft…)"
+                 class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <button @click="showAI=null" class="flex-1 bg-zinc-800 font-semibold py-3.5 rounded-xl text-zinc-300">Cancel</button>
+        <button @click="addCI()" :disabled="!ni.name.trim()||!ni.cost" class="flex-1 font-bold py-3.5 rounded-xl text-white active:opacity-80 disabled:opacity-40" style="background:#E05820">Add Item</button>
+      </div>
+    </div>
+  </div>
+
+  <div x-show="showPM" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showPM=null" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe" x-show="showPM">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-sm font-bold mb-0.5 text-zinc-400">Unit Price Override</h3>
+      <p class="text-base font-bold mb-4" x-text="PL[showPM?.iid]?.name||''"></p>
+      <div class="relative mb-2"><span class="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 font-bold">$</span>
+        <input type="number" min="0" step="0.01" x-model="pmVal"
+               class="w-full bg-zinc-800 border border-zinc-700 rounded-xl pl-9 pr-4 py-3.5 text-white font-bold text-xl focus:outline-none focus:border-[#E05820]" /></div>
+      <div class="text-xs text-zinc-600 mb-5">Default: $<span x-text="PL[showPM?.iid]?.cost?.toFixed(2)"></span> / <span x-text="PL[showPM?.iid]?.unit"></span> — affects this project only</div>
+      <div class="flex gap-3">
+        <button @click="resetPO();showPM=null" class="flex-1 bg-zinc-800 font-semibold py-3.5 rounded-xl text-zinc-400">Reset Default</button>
+        <button @click="savePO();showPM=null" class="flex-1 font-bold py-3.5 rounded-xl text-white active:opacity-80" style="background:#E05820">Save Override</button>
+      </div>
+    </div>
+  </div>
+
+  <div x-show="viewPh" x-transition class="fixed inset-0 z-50 bg-black flex items-center justify-center" style="max-width:480px;margin:0 auto" @click="viewPh=null">
+    <img x-show="viewPh" :src="viewPh?.dataUrl" class="max-w-full max-h-full object-contain" />
+    <button class="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center text-white" style="background:rgba(0,0,0,.6)">✕</button>
+  </div>
+
+  <div x-show="toast.on" x-transition class="fixed bottom-24 left-1/2 -translate-x-1/2 text-white text-sm font-semibold px-5 py-2.5 rounded-full z-50 shadow-2xl whitespace-nowrap" style="background:#27272a;border:1px solid #3f3f46" x-text="toast.msg"></div>
+
+  <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script>
+  const PL={
+    'ig-01':{name:'Refinish Hardwood Floor',cost:2.35,unit:'sqft'},
+    'ig-02':{name:'New Hardwoods 1.5"',cost:10.00,unit:'sqft'},
+    'ig-03':{name:'New Hardwoods 2"',cost:4.75,unit:'sqft'},
+    'ig-04':{name:'Hardwood Splicing',cost:8.40,unit:'sqft'},
+    'ig-05':{name:'Vinyl Plank',cost:2.50,unit:'sqft'},
+    'ig-06':{name:'Carpet',cost:1.90,unit:'sqft'},
+    'ig-07':{name:'Interior Paint — 2 Tone',cost:2.95,unit:'sqft'},
+    'ig-08':{name:'Drywall Repair',cost:900.00,unit:'1,000 sqft'},
+    'ig-09':{name:'Wallpaper Removal',cost:250.00,unit:'room'},
+    'ig-10':{name:'Interior Door — Hollow Slab',cost:125.00,unit:'ea.'},
+    'ig-11':{name:'Interior Door Hardware',cost:25.00,unit:'ea.'},
+    'ig-12':{name:'Bifold Door with Framing',cost:400.00,unit:'ea.'},
+    'ig-13':{name:'Interior Door — Pre-hung',cost:200.00,unit:'ea.'},
+    'ig-14':{name:'Front Entry Door',cost:475.00,unit:'ea.'},
+    'ig-15':{name:'Front Entry Door Hardware',cost:80.00,unit:'ea.'},
+    'ig-16':{name:'Exterior Door Hardware',cost:75.00,unit:'handle'},
+    'ig-17':{name:'Exterior Insulated Side Door',cost:500.00,unit:'ea.'},
+    'ig-18':{name:'Sliding Glass Door',cost:1025.00,unit:'ea.'},
+    'ig-19':{name:'Trim Out (Casing, Crown, Baseboard)',cost:3.75,unit:'LF'},
+    'ig-20':{name:'MISC / Punch List',cost:2650.00,unit:'flat'},
+    'ig-21':{name:'Finish Out Labor',cost:1350.00,unit:'flat'},
+    'ig-22':{name:'Light Fixtures',cost:70.00,unit:'100 sqft'},
+    'ig-23':{name:'Bedbug Spray / Heat Treat',cost:475.00,unit:'ea.'},
+    'ig-24':{name:'Termite Treatment',cost:650.00,unit:'ea.'},
+    'ig-25':{name:'Demo',cost:1375.00,unit:'variable'},
+    'ig-26':{name:'Haul Off',cost:725.00,unit:'load'},
+    'ig-27':{name:'Final Cleaning',cost:325.00,unit:'flat'},
+    'ig-28':{name:'Staging',cost:0.90,unit:'sqft'},
+    'kt-01':{name:'Hinges and Pulls',cost:275.00,unit:'kitchen'},
+    'kt-02':{name:'Cabinets Uppers',cost:125.00,unit:'LF'},
+    'kt-03':{name:'Cabinets Lowers',cost:150.00,unit:'LF'},
+    'kt-04':{name:'Cabinet Door Faces Only',cost:80.00,unit:'door'},
+    'kt-05':{name:'Cabinets (Labor & Paint)',cost:1100.00,unit:'kitchen'},
+    'kt-06':{name:'Granite + 4" Splash Guard',cost:40.00,unit:'LF'},
+    'kt-07':{name:'Backsplash',cost:725.00,unit:'house'},
+    'kt-08':{name:'Misc Woodwork',cost:500.00,unit:'variable'},
+    'kt-09':{name:'Tile — Large Areas',cost:6.45,unit:'sqft'},
+    'kt-10':{name:'Tile — Small Areas',cost:10.00,unit:'sqft'},
+    'kt-11':{name:'Undermount Kitchen Sink',cost:325.00,unit:'ea.'},
+    'kt-12':{name:'Microwave / Hood',cost:500.00,unit:'ea.'},
+    'kt-13':{name:'Range',cost:725.00,unit:'ea.'},
+    'kt-14':{name:'Wall Oven',cost:1075.00,unit:'ea.'},
+    'kt-15':{name:'Cooktop',cost:550.00,unit:'ea.'},
+    'kt-16':{name:'Dishwasher',cost:575.00,unit:'ea.'},
+    'kt-17':{name:'Fridge',cost:1175.00,unit:'ea.'},
+    'ba-01':{name:'Granite ($/LF)',cost:35.00,unit:'LF'},
+    'ba-02':{name:'New Bottom Vanity',cost:125.00,unit:'LF'},
+    'ba-03':{name:'Home Depot Vanity w/ Sink (18")',cost:225.00,unit:'ea.'},
+    'ba-04':{name:'Toilet',cost:150.00,unit:'ea.'},
+    'ba-05':{name:'Tile — Large Areas',cost:5.80,unit:'sqft'},
+    'ba-06':{name:'Tile — Small Areas',cost:10.00,unit:'sqft'},
+    'ba-07':{name:'Reglaze Tub or Chemical Clean',cost:350.00,unit:'ea.'},
+    'ba-08':{name:'Reglaze Tub + Surround',cost:750.00,unit:'ea.'},
+    'ba-09':{name:'Reglaze Shower',cost:1325.00,unit:'ea.'},
+    'ba-10':{name:'Tiled Shower Tear Out + Tile Install',cost:3100.00,unit:'ea.'},
+    'ba-11':{name:'Tub Tile Surround Tear Out + Tile Install',cost:2250.00,unit:'ea.'},
+    'ba-12':{name:'Shower Plastic Insert Tear Out + New Insert',cost:825.00,unit:'ea.'},
+    'ba-13':{name:'Tub Tear Out + New Insert & Tub',cost:1575.00,unit:'ea.'},
+    'ba-14':{name:'Undermount Sink',cost:150.00,unit:'ea.'},
+    'ba-15':{name:'Mirror',cost:200.00,unit:'ea.'},
+    'ba-16':{name:'HVL (needed if no window)',cost:275.00,unit:'ea.'},
+    'as-01':{name:'Furnace',cost:3350.00,unit:'ea.'},
+    'as-02':{name:'Condensing Unit',cost:3300.00,unit:'ea.'},
+    'as-03':{name:'Package Unit',cost:4700.00,unit:'ea.'},
+    'as-04':{name:'A-Coil (if no condensing unit)',cost:1625.00,unit:'ea.'},
+    'as-05':{name:'Ducting (if NO HVAC)',cost:3200.00,unit:'ea.'},
+    'as-06':{name:'Duct Cleaning — Floor Vents',cost:550.00,unit:'ea.'},
+    'as-07':{name:'Window Unit Replacement 220',cost:575.00,unit:'ea.'},
+    'as-08':{name:'Hot Water Heater w/ Expansion Tank',cost:1425.00,unit:'ea.'},
+    'as-09':{name:'Hot Water Heater Expansion Tank Only',cost:200.00,unit:'ea.'},
+    'as-10':{name:'Switches / Outlets',cost:1400.00,unit:'house'},
+    'as-11':{name:'Standard Electrical',cost:1650.00,unit:'house'},
+    'as-12':{name:'Subfloor',cost:8.20,unit:'sqft'},
+    'as-13':{name:'Framing',cost:950.00,unit:'variable'},
+    'as-14':{name:'Structural (Pier)',cost:375.00,unit:'pier'},
+    'as-15':{name:'Structural Foam Injection',cost:5.85,unit:'sqft affected'},
+    'as-16':{name:'Roof',cost:1100.00,unit:'225 sqft L&M'},
+    'as-17':{name:'Plumbing',cost:1000.00,unit:'variable'},
+    'as-18':{name:'Electrical Panel Swap to 200A',cost:2350.00,unit:'ea.'},
+    'as-19':{name:'Full Electrical Rewire (to Studs)',cost:5.65,unit:'sqft'},
+    'as-20':{name:'Full Electrical Rewire (leaving Drywall)',cost:9.15,unit:'sqft'},
+    'as-21':{name:'Wall Insulation (to Studs)',cost:1.20,unit:'sqft'},
+    'as-22':{name:'Attic Insulation',cost:1225.00,unit:'1,600 sqft house'},
+    'as-23':{name:'New Drywall to Studs (L&M)',cost:5.20,unit:'sqft'},
+    'as-24':{name:'Aluminum Wiring',cost:2450.00,unit:'variable'},
+    'ex-01':{name:'Fence Repair — Chain Link / Wood Gate',cost:225.00,unit:'variable'},
+    'ex-02':{name:'Fence Repair — Chain Link',cost:275.00,unit:'LF'},
+    'ex-03':{name:'Fence Repair — Privacy 6ft',cost:30.00,unit:'LF'},
+    'ex-04':{name:'Landscaping',cost:450.00,unit:'variable'},
+    'ex-05':{name:"Vinyl Siding (10'x10')",cost:300.00,unit:'square'},
+    'ex-06':{name:'Tuck Pointing',cost:225.00,unit:'variable'},
+    'ex-07':{name:'Exterior Paint',cost:2.60,unit:'sqft'},
+    'ex-08':{name:'Exterior Wood Repair',cost:525.00,unit:'variable'},
+    'ex-09':{name:"Siding Repair (10'x10')",cost:975.00,unit:'section'},
+    'ex-10':{name:'Tree Trimming',cost:450.00,unit:'variable'},
+    'ex-11':{name:'Tree Removal (w/o stump)',cost:1450.00,unit:'tree'},
+    'ex-12':{name:'Stump Grinding',cost:250.00,unit:'stump'},
+    'ex-13':{name:'Aluminum Window Paint (Int/Ext)',cost:700.00,unit:'house'},
+    'ex-14':{name:'Windows (3x5 sash)',cost:425.00,unit:'ea.'},
+    'ex-15':{name:'Window Repair — Non-Insulated (6x6+)',cost:35.00,unit:'sf'},
+    'ex-16':{name:'Window Repair — Insulated (6x6+)',cost:40.00,unit:'sf'},
+    'ex-17':{name:'Aluminum Framed Window Pane',cost:100.00,unit:'pane'},
+    'ex-18':{name:'Guttering',cost:4.15,unit:'LF'},
+    'ex-19':{name:'Concrete w/ Demo',cost:200.00,unit:'sqft'},
+    'ex-20':{name:'Mowing (summer, every 2 weeks)',cost:45.00,unit:'mowing'},
+    'ex-21':{name:'Garage Door — 1 Car',cost:975.00,unit:'ea.'},
+    'ex-22':{name:'Garage Door — 2 Car (Installed)',cost:1225.00,unit:'ea.'},
+    'ex-23':{name:'Garage Conversion',cost:8850.00,unit:'ea.'},
+  };
+  const RT={
+    bathroom:{label:'Bathroom',icon:'🚿',groups:[
+      {id:'vanity',label:'Vanity & Countertop',items:['ba-01','ba-02','ba-03','ba-04','ba-14','ba-15','ba-16']},
+      {id:'tub',label:'Tub & Shower',items:['ba-07','ba-08','ba-09','ba-10','ba-11','ba-12','ba-13']},
+      {id:'tile',label:'Tile',items:['ba-05','ba-06']},
+    ]},
+    kitchen:{label:'Kitchen',icon:'🍳',groups:[
+      {id:'cabinets',label:'Cabinets',items:['kt-01','kt-02','kt-03','kt-04','kt-05','kt-08']},
+      {id:'countertops',label:'Countertops & Tile',items:['kt-06','kt-07','kt-09','kt-10']},
+      {id:'appliances',label:'Appliances',items:['kt-11','kt-12','kt-13','kt-14','kt-15','kt-16','kt-17']},
+    ]},
+    bedroom:{label:'Bedroom',icon:'🛏',groups:[
+      {id:'flooring',label:'Flooring',items:['ig-01','ig-02','ig-03','ig-04','ig-05','ig-06']},
+      {id:'paint',label:'Paint',items:['ig-07','ig-08','ig-09']},
+      {id:'doors',label:'Doors',items:['ig-10','ig-11','ig-13']},
+      {id:'closet',label:'Closet',items:['ig-12']},
+    ]},
+    living:{label:'Living / Common Area',icon:'🛋',groups:[
+      {id:'flooring',label:'Flooring',items:['ig-01','ig-02','ig-03','ig-04','ig-05','ig-06']},
+      {id:'paint',label:'Paint',items:['ig-07','ig-08','ig-09']},
+      {id:'doors',label:'Doors',items:['ig-10','ig-11','ig-13']},
+      {id:'lighting',label:'Lighting',items:['ig-22']},
+    ]},
+  };
+  const SECS=[
+    {id:'interior',label:'Interior / General',icon:'🏠',groups:[
+      {id:'flooring',label:'Flooring',items:['ig-01','ig-02','ig-03','ig-04','ig-05','ig-06']},
+      {id:'paint',label:'Paint & Wall Repair',items:['ig-07','ig-08','ig-09']},
+      {id:'doors',label:'Doors',items:['ig-10','ig-11','ig-12','ig-13','ig-14','ig-15','ig-16','ig-17','ig-18','ig-19']},
+      {id:'pest',label:'Pest Control',items:['ig-23','ig-24']},
+      {id:'misc',label:'General / Misc',items:['ig-20','ig-21','ig-22','ig-25','ig-26','ig-27','ig-28']},
+    ]},
+    {id:'systems',label:'Systems & Structure',icon:'⚡',groups:[
+      {id:'hvac',label:'HVAC',items:['as-01','as-02','as-03','as-04','as-05','as-06','as-07','as-08','as-09']},
+      {id:'electrical',label:'Electrical',items:['as-10','as-11','as-18','as-19','as-20','as-24']},
+      {id:'structural',label:'Structural',items:['as-12','as-13','as-14','as-15','as-16','as-17']},
+      {id:'insulation',label:'Insulation & Drywall',items:['as-21','as-22','as-23']},
+    ]},
+    {id:'exterior',label:'Exterior',icon:'🌳',groups:[
+      {id:'fence',label:'Fence',items:['ex-01','ex-02','ex-03']},
+      {id:'siding',label:'Siding',items:['ex-05','ex-06','ex-07','ex-08','ex-09']},
+      {id:'windows',label:'Windows',items:['ex-13','ex-14','ex-15','ex-16','ex-17']},
+      {id:'garage',label:'Garage',items:['ex-21','ex-22','ex-23']},
+      {id:'trees',label:'Trees & Landscaping',items:['ex-04','ex-10','ex-11','ex-12','ex-18','ex-19','ex-20']},
+    ]},
+  ];
+  const GSECS=[
+    {id:'sf',label:'Flooring',items:['ig-01','ig-02','ig-03','ig-04','ig-05','ig-06']},
+    {id:'sp',label:'Paint & Wall Repair',items:['ig-07','ig-08','ig-09']},
+    {id:'sd',label:'Doors',items:['ig-10','ig-11','ig-12','ig-13','ig-14','ig-15','ig-16','ig-17','ig-18','ig-19']},
+    {id:'sg',label:'General / Misc',items:['ig-20','ig-21','ig-22','ig-23','ig-24','ig-25','ig-26','ig-27','ig-28']},
+    {id:'sk',label:'Kitchen',items:['kt-01','kt-02','kt-03','kt-04','kt-05','kt-06','kt-07','kt-08','kt-09','kt-10','kt-11','kt-12','kt-13','kt-14','kt-15','kt-16','kt-17']},
+    {id:'sb',label:'Bathrooms',items:['ba-01','ba-02','ba-03','ba-04','ba-05','ba-06','ba-07','ba-08','ba-09','ba-10','ba-11','ba-12','ba-13','ba-14','ba-15','ba-16']},
+    {id:'ss',label:'Systems & Structure',items:['as-01','as-02','as-03','as-04','as-05','as-06','as-07','as-08','as-09','as-10','as-11','as-12','as-13','as-14','as-15','as-16','as-17','as-18','as-19','as-20','as-21','as-22','as-23','as-24']},
+    {id:'se',label:'Exterior',items:['ex-01','ex-02','ex-03','ex-04','ex-05','ex-06','ex-07','ex-08','ex-09','ex-10','ex-11','ex-12','ex-13','ex-14','ex-15','ex-16','ex-17','ex-18','ex-19','ex-20','ex-21','ex-22','ex-23']},
+  ];
+  const TABS=[
+    {id:'projects',label:'Projects',icon:'<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>'},
+    {id:'estimate',label:'Estimate',icon:'<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>'},
+    {id:'photos',label:'Photos',icon:'<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>'},
+    {id:'deal',label:'Deal',icon:'<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>'},
+    {id:'settings',label:'Settings',icon:'<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>'},
+  ];
+
+  function app(){return{
+    PL,SECS,GSECS,TABS,
+    activeTab:'projects',projects:[],curId:null,gp:{},
+    oS:{},oG:{},
+    showNew:false,showEdit:false,showAI:null,showPM:null,viewPh:null,
+    np:{name:'',addr:''},ni:{name:'',cost:'',unit:'ea.'},pmVal:0,
+    toast:{on:false,msg:'',_t:null},
+
+    get cur(){return this.projects.find(p=>p.id===this.curId)||null;},
+
+    init(){
+      try{const d=JSON.parse(localStorage.getItem('sh_est_v3')||'{}');
+        this.projects=d.projects||[];this.curId=d.curId||null;this.gp=d.gp||{};}catch(e){}
+      this.$watch('projects',()=>this.save(),{deep:true});
+      this.$watch('gp',()=>this.save());
+    },
+
+    save(){localStorage.setItem('sh_est_v3',JSON.stringify({projects:this.projects,curId:this.curId,gp:this.gp}));},
+
+    ding(msg){clearTimeout(this.toast._t);this.toast.msg=msg;this.toast.on=true;this.toast._t=setTimeout(()=>{this.toast.on=false},2200);},
+
+    createP(){
+      if(!this.np.name.trim())return;
+      const id=this.uid(),p={id,name:this.np.name.trim(),address:this.np.addr.trim(),
+        createdAt:new Date().toISOString(),notes:'',arv:null,pp:null,hm:3,hcpm:2500,af:6,cc:1.5,
+        na:{},items:{},ci:{},di:{},po:{},rooms:[],photos:[]};
+      p.rooms.push({id:this.uid(),type:'bathroom',label:'Bathroom 1'});
+      p.rooms.push({id:this.uid(),type:'kitchen',label:'Kitchen'});
+      this.projects.unshift(p);this.curId=id;this.np={name:'',addr:''};
+      this.showNew=false;this.activeTab='estimate';this.save();
+    },
+
+    selP(id){this.curId=id;this.save();},
+
+    delPC(id){
+      const p=this.projects.find(x=>x.id===id);
+      if(!p||!confirm(`Delete "${p.name}"? This cannot be undone.`))return;
+      this.projects=this.projects.filter(x=>x.id!==id);
+      if(this.curId===id)this.curId=this.projects[0]?.id||null;
+      this.save();this.ding('Project deleted');
+    },
+
+    dupP(id){
+      const orig=this.projects.find(p=>p.id===id);if(!orig)return;
+      const dup=JSON.parse(JSON.stringify(orig));
+      dup.id=this.uid();dup.name=orig.name+' (Copy)';dup.createdAt=new Date().toISOString();
+      this.projects.unshift(dup);this.save();this.ding('Duplicated');
+    },
+
+    addRoom(type){
+      if(!this.cur)return;
+      const td=RT[type];if(!td)return;
+      const n=(this.cur.rooms||[]).filter(r=>r.type===type).length;
+      const label=type==='kitchen'&&n===0?'Kitchen':`${td.label} ${n+1}`;
+      if(!this.cur.rooms)this.cur.rooms=[];
+      this.cur.rooms.push({id:this.uid(),type,label});
+      this.save();this.ding(label+' added');
+    },
+
+    rmRoom(rid){
+      const r=(this.cur?.rooms||[]).find(x=>x.id===rid);
+      if(!r||!confirm(`Remove "${r.label}" and its data?`))return;
+      this.cur.rooms=this.cur.rooms.filter(x=>x.id!==rid);this.save();
+    },
+
+    rIcon(type){return RT[type]?.icon||'🏠';},
+    rGroups(type){return RT[type]?.groups||[];},
+
+    rTotal(room){
+      const p=this.cur;if(!p)return 0;
+      return(RT[room.type]?.groups||[]).reduce((sum,g)=>{
+        const gk=room.id+'_'+g.id;
+        if(this.isNA(p,gk))return sum;
+        const it=g.items.filter(id=>!(p.di?.[gk]||[]).includes(id)).reduce((s,iid)=>s+this.iTotal(p,gk,iid),0);
+        const ct=(p.ci?.[gk]||[]).filter(c=>c.on).reduce((s,c)=>s+c.qty*c.cost,0);
+        return sum+it+ct;
+      },0);
+    },
+
+    togS(id){this.oS[id]=!this.oS[id];},
+    togG(sid,gid){const k=sid+'_'+gid;this.oG[k]=!this.oG[k];},
+
+    sProg(p,sid){
+      if(!p)return'';const sec=SECS.find(s=>s.id===sid);if(!sec)return'';
+      const done=sec.groups.filter(g=>this.gRev(p,sid+'_'+g.id,g.items)).length;
+      return`${done}/${sec.groups.length} groups reviewed`;
+    },
+
+    sTotal(p,sid){
+      if(!p)return 0;const sec=SECS.find(s=>s.id===sid);if(!sec)return 0;
+      return sec.groups.reduce((s,g)=>s+this.gSub(p,sid+'_'+g.id),0);
+    },
+
+    gSub(p,gk){
+      if(!p||this.isNA(p,gk))return 0;
+      const items=this._gkI(gk);
+      return items.filter(iid=>!(p.di?.[gk]||[]).includes(iid)).reduce((s,iid)=>s+this.iTotal(p,gk,iid),0)
+        +(p.ci?.[gk]||[]).filter(c=>c.on).reduce((s,c)=>s+c.qty*c.cost,0);
+    },
+
+    _gkI(gk){
+      for(const s of SECS)for(const g of s.groups)if(s.id+'_'+g.id===gk)return g.items;
+      const p=this.cur;if(p)for(const r of(p.rooms||[]))for(const[,rt]of Object.entries(RT))
+        for(const g of rt.groups)if(r.id+'_'+g.id===gk)return g.items;
+      return[];
+    },
+
+    isNA(p,gk){return!!(p?.na?.[gk]);},
+    togNA(p,gk){if(!p.na)p.na={};p.na[gk]=!p.na[gk];this.save();},
+    gRev(p,gk,items){
+      if(this.isNA(p,gk))return true;
+      return(items||[]).some(iid=>this.iChk(p,gk,iid))||(p?.ci?.[gk]||[]).some(c=>c.on);
+    },
+
+    filtI(p,gk,items){return items.filter(iid=>!(p?.di?.[gk]||[]).includes(iid));},
+    iChk(p,gk,iid){return!!(p?.items?.[gk+'_'+iid]?.checked);},
+
+    togI(p,gk,iid){
+      if(!p.items)p.items={};const k=gk+'_'+iid;
+      if(!p.items[k])p.items[k]={checked:false,qty:1};
+      p.items[k].checked=!p.items[k].checked;this.save();
+    },
+
+    iQty(p,gk,iid){return p?.items?.[gk+'_'+iid]?.qty??1;},
+
+    setQty(p,gk,iid,q){
+      if(!p.items)p.items={};const k=gk+'_'+iid;
+      if(!p.items[k])p.items[k]={checked:false,qty:1};
+      p.items[k].qty=Math.max(0,q)||0;this.save();
+    },
+
+    effP(p,iid){return p?.po?.[iid]??this.gp[iid]??PL[iid]?.cost??0;},
+    iTotal(p,gk,iid){if(!this.iChk(p,gk,iid))return 0;return this.iQty(p,gk,iid)*this.effP(p,iid);},
+
+    delI(p,gk,iid){
+      if(!p.di)p.di={};if(!p.di[gk])p.di[gk]=[];
+      if(!p.di[gk].includes(iid))p.di[gk].push(iid);
+      this.save();this.ding('Item removed');
+    },
+
+    addCI(){
+      if(!this.showAI||!this.ni.name.trim()||!this.ni.cost)return;
+      const p=this.cur;if(!p)return;
+      if(!p.ci)p.ci={};const gk=this.showAI.gk;
+      if(!p.ci[gk])p.ci[gk]=[];
+      p.ci[gk].push({id:this.uid(),name:this.ni.name.trim(),cost:+this.ni.cost,unit:this.ni.unit||'ea.',on:true,qty:1});
+      this.ni={name:'',cost:'',unit:'ea.'};this.showAI=null;this.save();this.ding('Item added');
+    },
+
+    rmCI(p,gk,cid){if(!p.ci?.[gk])return;p.ci[gk]=p.ci[gk].filter(c=>c.id!==cid);this.save();},
+
+    openPM(gk,iid){this.showPM={gk,iid};this.pmVal=this.effP(this.cur,iid);},
+    savePO(){if(!this.cur||!this.showPM)return;if(!this.cur.po)this.cur.po={};this.cur.po[this.showPM.iid]=+this.pmVal;this.save();this.ding('Price override saved');},
+    resetPO(){if(!this.cur||!this.showPM)return;if(this.cur.po)delete this.cur.po[this.showPM.iid];this.save();this.ding('Price reset');},
+
+    setGP(iid,v){this.gp[iid]=v;this.save();},
+    resetGP(iid){const g={...this.gp};delete g[iid];this.gp=g;this.save();},
+
+    total(){const p=this.cur;if(!p)return 0;return this.cTotal(p);},
+    cTotal(p){
+      let t=0;
+      for(const sec of SECS)for(const g of sec.groups)t+=this.gSub(p,sec.id+'_'+g.id);
+      for(const r of(p.rooms||[]))t+=this.rTotal(r);
+      return t;
+    },
+
+    prog(){return this.cur?this.cProg(this.cur):{done:0,total:19};},
+    cProg(p){
+      let done=0,total=0;
+      for(const sec of SECS)for(const g of sec.groups){total++;if(this.gRev(p,sec.id+'_'+g.id,g.items))done++;}
+      for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[])){total++;if(this.gRev(p,r.id+'_'+g.id,g.items))done++;}
+      return{done,total};
+    },
+
+    deal(){
+      const p=this.cur;
+      if(!p)return{mao:0,profit:0,roi:0,hc:0,aff:0,clf:0,tot:0,ofvmao:0,ofpct:50,rating:'',icon:'',bg:'',desc:''};
+      const arv=p.arv||0,pp=p.pp||0,repairs=this.total();
+      const hc=(p.hm??3)*(p.hcpm??2500);
+      const aff=arv*((p.af??6)/100);
+      const clf=arv*((p.cc??1.5)/100);
+      const tot=pp+repairs+hc+aff+clf;
+      const profit=arv-tot;
+      const roi=pp+repairs>0?(profit/(pp+repairs))*100:0;
+      const mao=arv*0.70-repairs;
+      const ofvmao=pp-mao;
+      const ofpct=mao>0?(pp/mao)*100:100;
+      let rating,icon,bg,desc;
+      if(profit>=30000&&roi>=20){rating='HOT DEAL';icon='🔥';bg='bg-orange-500/15 border border-orange-500/30 text-orange-300';desc='Excellent margins — move fast on this one';}
+      else if(profit>=15000&&roi>=10){rating='GOOD DEAL';icon='✅';bg='bg-green-500/15 border border-green-500/30 text-green-300';desc='Solid profit — worth pursuing';}
+      else if(profit>=5000){rating='THIN DEAL';icon='⚠️';bg='bg-yellow-500/15 border border-yellow-500/30 text-yellow-300';desc='Low margin — negotiate harder or walk';}
+      else{rating='AVOID';icon='❌';bg='bg-red-500/15 border border-red-500/30 text-red-300';desc="Numbers don't work at this price";}
+      return{mao,hc,aff,clf,tot,profit,roi,ofvmao,ofpct,rating,icon,bg,desc};
+    },
+
+    async addPhoto(ev){
+      const p=this.cur;if(!p||!ev.target.files.length)return;
+      if(!p.photos)p.photos=[];
+      for(const f of ev.target.files){
+        const dataUrl=await new Promise(res=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.readAsDataURL(f)});
+        const sn=f.name.match(/[A-Z0-9]{6,20}/)?.[0]||null;
+        p.photos.push({id:this.uid(),dataUrl,caption:f.name.replace(/\.[^.]+$/,''),ts:new Date().toISOString(),sn});
+      }
+      ev.target.value='';this.save();this.ding('Photo added');
+    },
+
+    rmPhoto(pid){if(!this.cur)return;this.cur.photos=(this.cur.photos||[]).filter(ph=>ph.id!==pid);this.save();this.viewPh=null;},
+
+    async exportZip(){
+      const p=this.cur;if(!p){this.ding('No project selected');return;}
+      this.ding('Preparing export…');
+      try{
+        const rows=[['Spark Homes — Repair Cost Estimate'],['Project:',p.name],['Address:',p.address||''],
+          ['Date:',new Date().toLocaleDateString()],[''],
+          ['Section','Group','Item ID','Item Name','Qty','Unit','Unit Cost','Line Total']];
+        let gt=0;
+        const addR=(sl,gl,gk,items)=>{
+          if(this.isNA(p,gk)){rows.push([sl,gl,'','No Action Needed','','','',0]);return;}
+          items.forEach(iid=>{
+            if((p.di?.[gk]||[]).includes(iid)||!this.iChk(p,gk,iid))return;
+            const q=this.iQty(p,gk,iid),pr=this.effP(p,iid),tot=q*pr;
+            rows.push([sl,gl,iid,PL[iid]?.name,q,PL[iid]?.unit,pr,tot]);gt+=tot;
+          });
+          (p.ci?.[gk]||[]).filter(c=>c.on).forEach(c=>{
+            const tot=c.qty*c.cost;rows.push([sl,gl,'custom',c.name+'*',c.qty,c.unit,c.cost,tot]);gt+=tot;
+          });
+        };
+        for(const sec of SECS)for(const g of sec.groups)addR(sec.label,g.label,sec.id+'_'+g.id,g.items);
+        for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[]))addR(r.label,g.label,r.id+'_'+g.id,g.items);
+        rows.push([''],['','','','','','','GRAND TOTAL',gt]);
+        if(p.arv>0){
+          const da=this.deal();
+          rows.push([''],['--- DEAL ANALYSIS ---'],['ARV',p.arv],['Purchase Price',p.pp||0],['Repairs',gt],
+            ['Holding Costs',da.hc],['Agent Fees',da.aff],['Closing Costs',da.clf],
+            ['Net Profit',da.profit],['ROI',da.roi.toFixed(1)+'%'],['MAO (70% Rule)',da.mao],['Deal Rating',da.rating]);
+        }
+        const wb=XLSX.utils.book_new();
+        const ws=XLSX.utils.aoa_to_sheet(rows);
+        ws['!cols']=[{wch:25},{wch:22},{wch:8},{wch:50},{wch:6},{wch:18},{wch:12},{wch:12}];
+        XLSX.utils.book_append_sheet(wb,'Estimate',ws);
+        const xlBuf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+        const zip=new JSZip();
+        const safe=p.name.replace(/[^a-z0-9]/gi,'_').toLowerCase();
+        zip.file(`${safe}_estimate.xlsx`,xlBuf);
+        const photos=p.photos||[];
+        if(photos.length){
+          const pf=zip.folder('photos');
+          photos.forEach((ph,i)=>{
+            const b64=ph.dataUrl.split(',')[1];
+            const ext=ph.dataUrl.startsWith('data:image/png')?'png':'jpg';
+            pf.file(`photo_${String(i+1).padStart(2,'0')}.${ext}`,b64,{base64:true});
+          });
+        }
+        const blob=await zip.generateAsync({type:'blob'});
+        const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+        a.download=`${safe}_estimate.zip`;a.click();URL.revokeObjectURL(a.href);
+        this.ding('Export downloaded!');
+      }catch(e){console.error(e);this.ding('Export failed — see console');}
+    },
+
+    exportJSON(){
+      const blob=new Blob([JSON.stringify({projects:this.projects,gp:this.gp,at:new Date().toISOString()},null,2)],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+      a.download='spark_backup.json';a.click();URL.revokeObjectURL(a.href);this.ding('Backup exported');
+    },
+
+    $c(v){if(!v||isNaN(v))return'$0';return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v);},
+    fmtDate(iso){if(!iso)return'';try{return new Date(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}catch{return iso;}},
+    uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2);},
+  };}
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(e=>console.log('SW:',e));});
+  }
+  </script>
+</body>
+</html>
