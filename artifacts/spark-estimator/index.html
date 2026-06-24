@@ -274,6 +274,24 @@
           </div>
         </template>
 
+        <!-- Risk Flags -->
+        <div class="px-4 pt-2 pb-4">
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Risk Flags</div>
+              <div class="text-[10px] font-bold" :class="riskFlags().count>0?'text-red-400':'text-green-400'" x-text="riskFlags().count+' flagged'"></div>
+            </div>
+            <div class="space-y-2">
+              <template x-for="f in riskFlags().items" :key="f.text">
+                <div class="flex items-start gap-2 text-xs">
+                  <span class="shrink-0 mt-0.5" :class="f.sev==='high'?'text-red-400':'text-yellow-400'" x-text="f.sev==='high'?'🔴':'🟡'"></span>
+                  <span class="text-zinc-300" x-text="f.text"></span>
+                </div>
+              </template>
+              <div x-show="!riskFlags().count" class="text-xs text-zinc-600">No risk flags — all clear</div>
+            </div>
+          </div>
+        </div>
         <!-- Notes -->
         <div class="p-4">
           <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Site Notes</div>
@@ -281,10 +299,14 @@
                     placeholder="General notes, access info, agent observations..."
                     :value="cur?.notes||''" @input="if(cur){cur.notes=$event.target.value;save()}"></textarea>
         </div>
-        <div class="px-4 pb-4">
+        <div class="px-4 pb-4 space-y-3">
           <button @click="exportZip()" class="w-full text-white font-bold py-4 rounded-2xl active:opacity-80 flex items-center justify-center gap-2 text-sm" style="background:#E05820">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
             Export ZIP — Excel + Photos
+          </button>
+          <button @click="exportMaterials()" class="w-full bg-zinc-800 border border-zinc-700 text-white font-bold py-3 rounded-2xl active:opacity-80 flex items-center justify-center gap-2 text-sm">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6 4h8a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2h6z"/></svg>
+            Materials List
           </button>
         </div>
       </div>
@@ -300,13 +322,21 @@
             <input type="file" accept="image/*" capture="environment" class="hidden" @change="addPhoto($event)" multiple />+ Photo
           </label>
         </div>
+        <!-- Photo tag filter -->
+        <div x-show="(cur?.photos||[]).length>0" class="mb-4 flex flex-wrap gap-1.5">
+          <button @click="phTag=''" class="text-[11px] px-2.5 py-1 rounded-lg border" :class="!phTag?'border-[#E05820] text-[#E05820]':'border-zinc-700 text-zinc-500'" >All</button>
+          <template x-for="t in photoTags" :key="t">
+            <button @click="phTag=t" class="text-[11px] px-2.5 py-1 rounded-lg border" :class="phTag===t?'border-[#E05820] text-[#E05820]':'border-zinc-700 text-zinc-500'" x-text="t"></button>
+          </template>
+        </div>
         <div class="grid grid-cols-2 gap-3">
-          <template x-for="ph in (cur?.photos||[])" :key="ph.id">
+          <template x-for="ph in filteredPhotos" :key="ph.id">
             <div class="relative rounded-xl overflow-hidden bg-zinc-900 cursor-pointer" style="aspect-ratio:1" @click="viewPh=ph">
               <img :src="ph.dataUrl" class="w-full h-full object-cover" loading="lazy" />
               <div class="absolute bottom-0 left-0 right-0 p-2" style="background:linear-gradient(transparent,rgba(0,0,0,.85))">
                 <div class="text-xs text-white truncate" x-text="ph.caption||fmtDate(ph.ts)"></div>
                 <div x-show="ph.sn" class="text-[10px] mt-0.5 truncate font-mono" style="color:#E05820"># <span x-text="ph.sn"></span></div>
+                <div x-show="ph.tag" class="text-[10px] mt-0.5 truncate" style="color:#22c55e" x-text="ph.tag"></div>
               </div>
               <button @click.stop="rmPhoto(ph.id)" class="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center text-white active:opacity-70" style="background:rgba(0,0,0,.6)">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -314,10 +344,10 @@
             </div>
           </template>
         </div>
-        <div x-show="!(cur?.photos||[]).length" class="text-center py-16">
+        <div x-show="!(filteredPhotos||[]).length" class="text-center py-16">
           <div class="text-5xl mb-3">📸</div>
-          <div class="text-zinc-400 text-sm mb-1">No photos yet</div>
-          <div class="text-zinc-700 text-xs">Capture HVAC data plates, damage, appliances</div>
+          <div class="text-zinc-400 text-sm mb-1" x-text="phTag?'No photos tagged &quot;'+phTag+'&quot;':'No photos yet'"></div>
+          <div class="text-zinc-700 text-xs" x-text="phTag?'Try a different tag':'Capture HVAC data plates, damage, appliances'"></div>
         </div>
         <div class="mt-5 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex gap-3">
           <div class="text-xl shrink-0">💡</div>
@@ -474,7 +504,7 @@
   <!-- MODALS -->
   <div x-show="showNew" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
     <div @click="showNew=false" class="absolute inset-0 bg-black/70"></div>
-    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe">
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe max-h-[85vh] overflow-y-auto">
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
       <h3 class="text-lg font-bold mb-4">New Project</h3>
       <div class="space-y-3 mb-5">
@@ -482,6 +512,33 @@
                class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
         <input type="text" x-model="np.addr" placeholder="Full address (optional)"
                class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3.5 text-white text-sm focus:outline-none focus:border-[#E05820]" />
+        <!-- Property type quick setup -->
+        <div class="bg-zinc-800 border border-zinc-700 rounded-xl p-3">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Property Type</div>
+          <div class="grid grid-cols-3 gap-2 mb-3">
+            <button @click="np.baths=1;np.beds=2;np.living=1" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===1&&np.beds===2?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">2/1</button>
+            <button @click="np.baths=2;np.beds=3;np.living=1" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===2&&np.beds===3?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">3/2</button>
+            <button @click="np.baths=2;np.beds=4;np.living=1" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===2&&np.beds===4?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">4/2</button>
+            <button @click="np.baths=3;np.beds=4;np.living=1" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===3&&np.beds===4?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">4/3</button>
+            <button @click="np.baths=2;np.beds=5;np.living=1" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===2&&np.beds===5?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">5/2</button>
+            <button @click="np.baths=1;np.beds=1;np.living=0" class="text-xs py-2 rounded-lg border text-center" :class="np.baths===1&&np.beds===1?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">1/1</button>
+          </div>
+          <div class="flex gap-3">
+            <div class="flex-1"><label class="text-[10px] text-zinc-500">Beds</label><input type="number" x-model="np.beds" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-white text-sm text-center" /></div>
+            <div class="flex-1"><label class="text-[10px] text-zinc-500">Baths</label><input type="number" x-model="np.baths" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-white text-sm text-center" /></div>
+            <div class="flex-1"><label class="text-[10px] text-zinc-500">Living</label><input type="number" x-model="np.living" min="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-white text-sm text-center" /></div>
+          </div>
+        </div>
+        <!-- Quick template -->
+        <div class="bg-zinc-800 border border-zinc-700 rounded-xl p-3">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Quick Template</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button @click="np.template='cosmetic'" class="text-xs py-2 rounded-lg border text-center" :class="np.template==='cosmetic'?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">Cosmetic Flip</button>
+            <button @click="np.template='full'" class="text-xs py-2 rounded-lg border text-center" :class="np.template==='full'?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">Full Gut</button>
+            <button @click="np.template='rental'" class="text-xs py-2 rounded-lg border text-center" :class="np.template==='rental'?'border-[#E05820] text-[#E05820] bg-[#E05820]/10':'border-zinc-700 text-zinc-400'">Rental</button>
+          </div>
+          <div class="text-[10px] text-zinc-600 mt-1.5" x-show="np.template" x-text="np.template==='cosmetic'?'Flooring, paint, fixtures, staging':np.template==='full'?'Flooring, paint, doors, kitchen, baths, HVAC, electrical, roof':np.template==='rental'?'Vinyl plank, paint, basic fixtures, appliances':''"></div>
+        </div>
       </div>
       <div class="flex gap-3">
         <button @click="showNew=false" class="flex-1 bg-zinc-800 font-semibold py-3.5 rounded-xl text-zinc-300 active:opacity-70">Cancel</button>
@@ -545,9 +602,18 @@
     </div>
   </div>
 
-  <div x-show="viewPh" x-transition class="fixed inset-0 z-50 bg-black flex items-center justify-center" style="max-width:480px;margin:0 auto" @click="viewPh=null">
-    <img x-show="viewPh" :src="viewPh?.dataUrl" class="max-w-full max-h-full object-contain" />
-    <button class="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center text-white" style="background:rgba(0,0,0,.6)">✕</button>
+  <div x-show="viewPh" x-transition class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center" style="max-width:480px;margin:0 auto">
+    <div class="flex-1 flex items-center justify-center w-full" @click="viewPh=null">
+      <img x-show="viewPh" :src="viewPh?.dataUrl" class="max-w-full max-h-[80vh] object-contain" />
+    </div>
+    <div class="w-full p-4 bg-black/80 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex flex-wrap gap-1.5 flex-1">
+        <template x-for="t in photoTags" :key="t">
+          <button @click.stop="tagPhoto(viewPh,t)" class="text-[11px] px-2 py-1 rounded-lg border" :class="viewPh?.tag===t?'border-[#22c55e] text-[#22c55e]':'border-zinc-600 text-zinc-400'" x-text="t"></button>
+        </template>
+      </div>
+      <button @click.stop="viewPh=null" class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0" style="background:rgba(0,0,0,.6)">✕</button>
+    </div>
   </div>
 
   <div x-show="toast.on" x-transition class="fixed bottom-24 left-1/2 -translate-x-1/2 text-white text-sm font-semibold px-5 py-2.5 rounded-full z-50 shadow-2xl whitespace-nowrap" style="background:#27272a;border:1px solid #3f3f46" x-text="toast.msg"></div>
@@ -733,8 +799,11 @@
     activeTab:'projects',projects:[],curId:null,gp:{},
     oS:{},oG:{},
     showNew:false,showEdit:false,showAI:null,showPM:null,viewPh:null,
-    np:{name:'',addr:''},ni:{name:'',cost:'',unit:'ea.'},pmVal:0,
+    np:{name:'',addr:'',template:'',beds:3,baths:2,living:1},
+    ni:{name:'',cost:'',unit:'ea.'},pmVal:0,
     toast:{on:false,msg:'',_t:null},
+    phTag:'',
+    photoTags:['HVAC','Foundation','Kitchen','Bathroom','Roof','Damage','Electrical','Plumbing','Appliances','Before','After'],
 
     get cur(){return this.projects.find(p=>p.id===this.curId)||null;},
 
@@ -754,10 +823,36 @@
       const id=this.uid(),p={id,name:this.np.name.trim(),address:this.np.addr.trim(),
         createdAt:new Date().toISOString(),notes:'',arv:null,pp:null,hm:3,hcpm:2500,af:6,cc:1.5,
         na:{},items:{},ci:{},di:{},po:{},rooms:[],photos:[]};
-      p.rooms.push({id:this.uid(),type:'bathroom',label:'Bathroom 1'});
+      const b=Math.max(0,parseInt(this.np.beds)||0),ba=Math.max(0,parseInt(this.np.baths)||0),l=Math.max(0,parseInt(this.np.living)||0);
+      for(let i=0;i<ba;i++)p.rooms.push({id:this.uid(),type:'bathroom',label:'Bathroom '+(i+1)});
       p.rooms.push({id:this.uid(),type:'kitchen',label:'Kitchen'});
-      this.projects.unshift(p);this.curId=id;this.np={name:'',addr:''};
+      for(let i=0;i<b;i++)p.rooms.push({id:this.uid(),type:'bedroom',label:'Bedroom '+(i+1)});
+      for(let i=0;i<l;i++)p.rooms.push({id:this.uid(),type:'living',label:'Living Area '+(i+1)});
+      if(this.np.template){this.applyTemplate(p,this.np.template);}
+      this.projects.unshift(p);this.curId=id;this.np={name:'',addr:'',template:'',beds:3,baths:2,living:1};
       this.showNew=false;this.activeTab='estimate';this.save();
+    },
+
+    applyTemplate(p,template){
+      if(!p)return;
+      const set=(gk,iid,q=1)=>{p.items[gk+'_'+iid]={checked:true,qty:q};};
+      const setNA=(gk)=>{p.na[gk]=true;};
+      if(template==='cosmetic'){
+        // Interior: all rooms get flooring + paint
+        for(const r of p.rooms){for(const g of(RT[r.type]?.groups||[])){if(g.id==='flooring'||g.id==='paint')for(const iid of g.items)set(r.id+'_'+g.id,iid);}}
+        // Fixed sections
+        for(const g of SECS[0].groups){if(g.id==='flooring'||g.id==='paint')for(const iid of g.items)set(SECS[0].id+'_'+g.id,iid);}
+        set(SECS[0].id+'_misc','ig-22');set(SECS[0].id+'_misc','ig-27');set(SECS[0].id+'_misc','ig-28');
+      }
+      if(template==='full'){
+        for(const r of p.rooms){for(const g of(RT[r.type]?.groups||[]))for(const iid of g.items)set(r.id+'_'+g.id,iid);}
+        for(const sec of SECS)for(const g of sec.groups)for(const iid of g.items)set(sec.id+'_'+g.id,iid);
+      }
+      if(template==='rental'){
+        for(const r of p.rooms){for(const g of(RT[r.type]?.groups||[])){if(g.id==='flooring'){set(r.id+'_'+g.id,'ig-05');}if(g.id==='paint'){set(r.id+'_'+g.id,'ig-07');}}}
+        for(const g of SECS[0].groups){if(g.id==='flooring')set(SECS[0].id+'_'+g.id,'ig-05');if(g.id==='paint')set(SECS[0].id+'_'+g.id,'ig-07');}
+        set(SECS[0].id+'_misc','ig-27');setNA(SECS[0].id+'_pest');
+      }
     },
 
     selP(id){this.curId=id;this.save();},
@@ -929,11 +1024,13 @@
       for(const f of ev.target.files){
         const dataUrl=await new Promise(res=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.readAsDataURL(f)});
         const sn=f.name.match(/[A-Z0-9]{6,20}/)?.[0]||null;
-        p.photos.push({id:this.uid(),dataUrl,caption:f.name.replace(/\.[^.]+$/,''),ts:new Date().toISOString(),sn});
+        const tag=this.photoTags.find(t=>f.name.toLowerCase().includes(t.toLowerCase()))||null;
+        p.photos.push({id:this.uid(),dataUrl,caption:f.name.replace(/\.[^.]+$/,''),ts:new Date().toISOString(),sn,tag});
       }
       ev.target.value='';this.save();this.ding('Photo added');
     },
 
+    tagPhoto(ph,tag){if(!this.cur||!ph)return;ph.tag=tag===ph.tag?null:tag;this.save();this.ding(tag?'Tagged '+tag:'Tag removed');},
     rmPhoto(pid){if(!this.cur)return;this.cur.photos=(this.cur.photos||[]).filter(ph=>ph.id!==pid);this.save();this.viewPh=null;},
 
     async exportZip(){
@@ -997,6 +1094,52 @@
     $c(v){if(!v||isNaN(v))return'$0';return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v);},
     fmtDate(iso){if(!iso)return'';try{return new Date(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}catch{return iso;}},
     uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2);},
+
+    get filteredPhotos(){const p=this.cur;if(!p||!p.photos)return[];if(!this.phTag)return p.photos;return p.photos.filter(ph=>ph.tag===this.phTag);},
+
+    riskFlags(){
+      const p=this.cur;if(!p)return{count:0,items:[]};
+      const items=[];
+      const highCost=['as-14','as-15','as-16','ex-11','ex-23','as-18','as-19','as-20'];
+      const structural=['as-12','as-13','as-14','as-15','as-16','as-17','as-24'];
+      const hvac=['as-01','as-02','as-03','as-04','as-05','as-06','as-07'];
+      const electrical=['as-10','as-11','as-18','as-19','as-20','as-24'];
+      let total=0,structuralCost=0;
+      const addCost=(gk,iid)=>{const t=this.iTotal(p,gk,iid);total+=t;if(structural.includes(iid))structuralCost+=t;};
+      for(const sec of SECS)for(const g of sec.groups)for(const iid of g.items)if(!this.isNA(p,sec.id+'_'+g.id))addCost(sec.id+'_'+g.id,iid);
+      for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[]))for(const iid of g.items)if(!this.isNA(p,r.id+'_'+g.id))addCost(r.id+'_'+g.id,iid);
+      for(const iid of highCost){if(total>0)for(const sec of SECS)for(const g of sec.groups){if(g.items.includes(iid)&&this.iChk(p,sec.id+'_'+g.id,iid)){const cost=this.iTotal(p,sec.id+'_'+g.id,iid);if(cost>=5000)items.push({sev:'high',text:PL[iid]?.name+' is $'+cost.toLocaleString()+' — high-cost item'});}}
+        for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[])){if(g.items.includes(iid)&&this.iChk(p,r.id+'_'+g.id,iid)){const cost=this.iTotal(p,r.id+'_'+g.id,iid);if(cost>=5000)items.push({sev:'high',text:PL[iid]?.name+' is $'+cost.toLocaleString()+' — high-cost item'});}}
+      }
+      const structuralPct=total>0?(structuralCost/total)*100:0;
+      if(structuralPct>50)items.push({sev:'high',text:'Structural/systems are '+structuralPct.toFixed(0)+'% of repair cost — heavy structural project'});
+      const hvacChecked=hvac.some(iid=>{for(const sec of SECS)for(const g of sec.groups)if(g.items.includes(iid)&&this.iChk(p,sec.id+'_'+g.id,iid))return true;return false;});
+      const elecChecked=electrical.some(iid=>{for(const sec of SECS)for(const g of sec.groups)if(g.items.includes(iid)&&this.iChk(p,sec.id+'_'+g.id,iid))return true;return false;});
+      if(!hvacChecked&&!this.isNA(p,'systems_hvac'))items.push({sev:'warn',text:'HVAC group not reviewed — no items checked or marked OK'});
+      if(!elecChecked&&!this.isNA(p,'systems_electrical'))items.push({sev:'warn',text:'Electrical group not reviewed — no items checked or marked OK'});
+      if(total===0)items.push({sev:'warn',text:'No repair items selected yet — estimate is empty'});
+      return{count:items.length,items};
+    },
+
+    exportMaterials(){
+      const p=this.cur;if(!p){this.ding('No project selected');return;}
+      const mats=[];
+      const add=(name,qty,unit)=>{const ex=mats.find(m=>m.name===name);if(ex)ex.qty+=qty;else mats.push({name,qty,unit});};
+      const proc=(gk,items)=>{
+        if(this.isNA(p,gk))return;
+        items.forEach(iid=>{if(!this.iChk(p,gk,iid)||(p.di?.[gk]||[]).includes(iid))return;const q=this.iQty(p,gk,iid);add(PL[iid]?.name,q,PL[iid]?.unit);});
+        (p.ci?.[gk]||[]).filter(c=>c.on).forEach(c=>add(c.name,c.qty,c.unit));
+      };
+      for(const sec of SECS)for(const g of sec.groups)proc(sec.id+'_'+g.id,g.items);
+      for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[]))proc(r.id+'_'+g.id,g.items);
+      if(!mats.length){this.ding('No items selected to generate list');return;}
+      const rows=[['Spark Homes — Materials List'],['Project:',p.name],['Date:',new Date().toLocaleDateString()],[''],['Item','Qty','Unit']];
+      mats.forEach(m=>rows.push([m.name,m.qty,m.unit]));
+      const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:60},{wch:8},{wch:12}];
+      XLSX.utils.book_append_sheet(wb,'Materials',ws);const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${p.name.replace(/[^a-z0-9]/gi,'_').toLowerCase()}_materials.xlsx`;a.click();URL.revokeObjectURL(a.href);this.ding('Materials list downloaded');
+    },
   };}
 
   if('serviceWorker' in navigator){

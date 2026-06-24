@@ -1,0 +1,167 @@
+Here are additional features that would make your app stand out, grouped by what problem they solve for Spark Homes.
+
+1. Features that make agents faster and more accurate
+1. Quick-add templates (“Common Flip Profiles”)
+
+Predefined templates like “Cosmetic Flip”, “Full Gut Job”, “Rental Turnkey”.
+Tapping a template auto-adds common line items and quantities.
+Saves time on repetitive houses and reduces human error.
+
+2. Voice notes per room or line item
+
+Agents tap a mic icon → record a short note.
+Stored as audio files and linked to the room/line item.
+Useful for complex issues that are hard to type on-site.
+
+3. Barcode/QR scanning for appliances
+
+Scan appliance barcodes/QR codes to:
+Auto-fill brand/model.
+Optionally pull age/warranty info from a public database.
+
+
+Reduces manual entry and improves data quality.
+
+4. Pre-filled room counts based on property type
+
+When creating a project, let agents select:
+“3 bed, 2 bath, 1 kitchen”
+“4 bed, 1.5 bath, 1 kitchen”
+
+
+App auto-creates room instances with correct labels (“Bathroom 1”, “Bathroom 2”, etc.).
+Still allows manual add/remove, but speeds up setup.
+
+
+2. Features that improve deal evaluation and risk management
+5. Deal Analyzer / Profit Calculator
+
+After repair estimate, enter:
+Purchase price
+Estimated ARV
+Holding costs (per month)
+
+
+App shows:
+Total project cost
+Estimated profit
+ROI %
+Break-even ARV
+
+
+Highlights deals that are borderline or too risky.
+
+6. Risk flags and alerts
+
+Automatically flag:
+High-cost items (e.g., foundation repair > $5k)
+Missing critical items (no HVAC inspection, no electrical check)
+
+
+Show a “Risk Score” for the project based on:
+Ratio of structural vs cosmetic costs
+Presence of high-risk line items
+
+
+
+7. Historical comparison
+
+Compare current project’s repair cost and profit margin to past projects.
+Show: “This flip is 20% more expensive than your average 3-bed flip.”
+Helps agents calibrate their estimates.
+
+
+3. Features that help with contractors and materials
+8. Contractor contact list + auto-SMS
+
+Store contractor contacts (plumber, electrician, painter) in the app.
+From a line item, tap “Contact Contractor” → pre-filled SMS:
+“Project: 123 Main St – Need quote for HVAC replacement.”
+
+
+Saves time and improves communication.
+
+9. Materials list generator
+
+Based on selected line items, generate a shopping list:
+“200 sq ft laminate flooring, 5 gallons paint, 3 toilets…”
+
+
+Exportable as PDF or text.
+Helps with procurement and budgeting.
+
+10. Quote tracking
+
+Let agents attach contractor quotes to line items (PDFs or photos).
+Compare quoted vs estimated cost per line item.
+Highlight over-budget quotes.
+
+
+4. Features that improve data quality and reporting
+11. Photo tagging and search
+
+Tag photos with: “HVAC”, “Foundation”, “Kitchen”, etc.
+Search photos by tag or room.
+Makes it easy to find specific evidence later.
+
+12. Export enhancements
+
+Export options:
+Summary PDF (one-page overview for quick review).
+Detailed Excel (full breakdown).
+Contractor-facing summary (only relevant line items).
+
+
+Include charts (pie chart of cost by section) in PDF export.
+
+13. Project notes and “Lessons Learned”
+
+Free-form notes field per project.
+Optional “Lessons Learned” checklist:
+“Underestimated tile labor”
+“Missed foundation crack”
+
+
+Aggregated across projects to improve future estimates.
+
+
+5. Features that leverage location and context
+14. Map integration
+
+Show project location on a map.
+Nearby:
+Hardware stores
+Dumpster rental
+Contractor offices
+
+
+Helps with logistics planning.
+
+15. Property details from public records (if available)
+
+Enter address → auto-fill:
+Square footage
+Year built
+Bed/bath count (as a starting point)
+
+
+Uses a simple geocoding API; gracefully falls back if offline.
+
+
+6. Features that improve collaboration and workflow
+16. Multi-user support (read-only sharing)
+
+Generate a shareable link to a project (read-only view).
+Useful for:
+Lenders
+Partners
+Senior reviewers
+
+
+No backend required—share via encoded URL or QR code.
+
+17. Version history per project
+
+Save snapshots when major changes occur (e.g., after walkthrough, after contractor quotes).
+Compare versions to see how estimates evolved.
+
