@@ -143,7 +143,10 @@
             <div class="font-bold text-sm truncate" x-text="cur?.name"></div>
             <div class="text-xs text-zinc-500 truncate" x-text="cur?.address||'Tap Edit to add address'"></div>
           </div>
-          <button @click="showEdit=true" class="text-xs font-semibold shrink-0 active:opacity-70" style="color:#E05820">Edit</button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button @click="showCheck=true" class="text-xs font-semibold active:opacity-70" style="color:#E05820">Print</button>
+            <button @click="showEdit=true" class="text-xs font-semibold active:opacity-70" style="color:#E05820">Edit</button>
+          </div>
         </div>
         <!-- Add Room panel -->
         <div class="bg-zinc-900 border-b border-zinc-800 px-4 py-3">
@@ -316,16 +319,16 @@
           <div class="flex items-center justify-between mb-2">
             <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Voice Notes</div>
             <div class="flex items-center gap-2">
-              <span x-show="voRec?.state==='recording'" class="text-[10px] text-red-400 animate-pulse">REC</span>
-              <button x-show="!voRec||voRec.state==='inactive'" @click="startVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-zinc-700 active:opacity-70" style="color:#E05820">⏸ Record</button>
-              <button x-show="voRec?.state==='recording'" @click="stopVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-500/30 text-red-400 active:opacity-70">■ Stop</button>
+              <span x-show="voRec" class="text-[10px] text-red-400 animate-pulse">REC</span>
+              <button x-show="!voRec" @click="startVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-zinc-700 active:opacity-70" style="color:#E05820">⏸ Record</button>
+              <button x-show="voRec" @click="stopVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-500/30 text-red-400 active:opacity-70">■ Stop</button>
             </div>
           </div>
           <div class="space-y-2">
             <template x-for="vn in (cur?.voiceNotes||[])" :key="vn.id">
               <div class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 flex items-center gap-2">
                 <span class="text-sm">🔊</span>
-                <audio :src="vn.url" controls class="flex-1 h-8" style="filter:invert(1)"></audio>
+                <button @click="playVoNote(vn.url)" class="text-xs font-semibold px-2 py-1 rounded-lg border border-zinc-700 active:opacity-70" style="color:#E05820" x-text="voPlaying===vn.url?'■ Stop':'▶ Play'"></button>
                 <span class="text-[10px] text-zinc-500 font-mono" x-text="fmtSec(vn.dur)"></span>
                 <button @click="rmVoNote(cur,vn.id)" class="text-zinc-600 active:text-red-400 text-xs">✕</button>
               </div>
@@ -652,6 +655,78 @@
     </div>
   </div>
 
+  <div x-show="showCheck" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 bg-black flex flex-col" style="max-width:480px;margin:0 auto">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-900">
+      <h3 class="text-sm font-bold">Print Checklist</h3>
+      <button @click="showCheck=false" class="text-xs font-semibold text-zinc-400 active:text-white">Close</button>
+    </div>
+    <div class="flex-1 overflow-y-auto bg-white p-4" id="printCheck">
+      <div class="text-center mb-4">
+        <div class="text-xl font-bold text-black">Repair Checklist</div>
+        <div class="text-sm text-gray-600" x-text="cur?.name"></div>
+        <div class="text-xs text-gray-500" x-text="cur?.address||''"></div>
+      </div>
+      <template x-for="sec in SECS" :key="sec.id">
+        <div class="mb-4">
+          <div class="text-sm font-bold text-black mb-1 border-b border-gray-300 pb-1" x-text="sec.label"></div>
+          <template x-for="g in sec.groups" :key="g.id">
+            <div class="mb-2">
+              <div class="text-xs font-semibold text-gray-700 mb-1" x-text="g.label"></div>
+              <div class="space-y-1">
+                <template x-for="iid in g.items" :key="iid">
+                  <div class="flex items-center gap-2 text-xs">
+                    <div class="w-3 h-3 border border-gray-400 rounded-sm shrink-0"></div>
+                    <span class="text-gray-800" x-text="PL[iid]?.name+' — '+PL[iid]?.unit"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+      <template x-for="room in (cur?.rooms||[])" :key="room.id">
+        <div class="mb-4">
+          <div class="text-sm font-bold text-black mb-1 border-b border-gray-300 pb-1" x-text="room.label"></div>
+          <template x-for="g in (RT[room.type]?.groups||[])" :key="g.id">
+            <div class="mb-2">
+              <div class="text-xs font-semibold text-gray-700 mb-1" x-text="g.label"></div>
+              <div class="space-y-1">
+                <template x-for="iid in g.items" :key="iid">
+                  <div class="flex items-center gap-2 text-xs">
+                    <div class="w-3 h-3 border border-gray-400 rounded-sm shrink-0"></div>
+                    <span class="text-gray-800" x-text="PL[iid]?.name+' — '+PL[iid]?.unit"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+    <div class="p-3 border-t border-zinc-800 bg-zinc-900">
+      <button onclick="window.print()" class="w-full text-white font-bold py-3 rounded-xl text-sm active:opacity-80" style="background:#E05820">Print / Save as PDF</button>
+    </div>
+  </div>
+
+  <div x-show="showSig" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showSig=false" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe max-h-[80vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-lg font-bold mb-4">Capture Signature</h3>
+      <div class="bg-white rounded-xl border border-zinc-700 overflow-hidden mb-4 relative">
+        <canvas x-ref="sigCanvas" width="430" height="200" class="w-full h-[200px] cursor-crosshair touch-none" @mousedown="sigDown($event)" @mousemove="sigMove($event)" @mouseup="sigUp()" @touchstart="sigDown($event)" @touchmove="sigMove($event)" @touchend="sigUp()"></canvas>
+      </div>
+      <div class="flex gap-3">
+        <button @click="sigClear()" class="flex-1 bg-zinc-800 font-semibold py-3.5 rounded-xl text-zinc-400">Clear</button>
+        <button @click="sigSave()" class="flex-1 font-bold py-3.5 rounded-xl text-white active:opacity-80" style="background:#E05820">Save</button>
+      </div>
+      <div x-show="activeSig?.sig" class="mt-4">
+        <div class="text-xs text-zinc-500 mb-2">Saved signature preview:</div>
+        <img :src="activeSig?.sig" class="w-full h-16 bg-white rounded-xl border border-zinc-700 object-contain" />
+      </div>
+    </div>
+  </div>
+
   <div x-show="showCompare" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
     <div @click="showCompare=false" class="absolute inset-0 bg-black/70"></div>
     <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe max-h-[80vh] overflow-y-auto">
@@ -896,10 +971,13 @@
     toast:{on:false,msg:'',_t:null},
     phTag:'',
     photoTags:['HVAC','Foundation','Kitchen','Bathroom','Roof','Damage','Electrical','Plumbing','Appliances','Before','After'],
-    voRec:null,voStream:null,voChunks:[],
+    voRec:null,voStream:null,voChunks:[],voPlaying:null,voPlayer:null,
     showCompare:false,compId:null,
     isOnline:true,
     tTick:0,
+    activeSig:null,showSig:false,
+    activeCheck:null,showCheck:false,
+    darkMode:false,
 
     get cur(){return this.projects.find(p=>p.id===this.curId)||null;},
 
@@ -941,6 +1019,8 @@
       else{this.voRec=null;this.voChunks=[];this._voDur=0;clearInterval(this._voT);this._voT=null;this.ding('Recording stopped');}
     },
     rmVoNote(p,vid){if(!p.voiceNotes)return;p.voiceNotes=p.voiceNotes.filter(v=>v.id!==vid);this.save();},
+    playVoNote(url){if(this.voPlaying===url){this.stopVoNote();return;}if(this.voPlayer){this.stopVoNote();}this.voPlayer=new Audio(url);this.voPlayer.onended=()=>{this.voPlaying=null;this.voPlayer=null;};this.voPlayer.onerror=()=>{this.voPlaying=null;this.voPlayer=null;};this.voPlaying=url;this.voPlayer.play();},
+    stopVoNote(){if(this.voPlayer){this.voPlayer.pause();this.voPlayer=null;}this.voPlaying=null;},
     fmtSec(s){if(!s)return'0:00';const m=Math.floor(s/60);const r=s%60;return m+':'+String(r).padStart(2,'0');},
 
     comp(){const a=this.projects.find(p=>p.id===this.curId);const b=this.projects.find(p=>p.id===this.compId);if(!a||!b)return null;return{
@@ -1299,6 +1379,18 @@
       const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${p.name.replace(/[^a-z0-9]/gi,'_').toLowerCase()}_materials.xlsx`;a.click();URL.revokeObjectURL(a.href);this.ding('Materials list downloaded');
     },
+
+    // Signature
+    sigDown(e){const c=this.$refs.sigCanvas;if(!c)return;const rect=c.getBoundingClientRect();const t=e.touches?e.touches[0]:e;this._sigX=t.clientX-rect.left;this._sigY=t.clientY-rect.top;this._sigD=true;const ctx=c.getContext('2d');ctx.beginPath();ctx.moveTo(this._sigX,this._sigY);ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.lineCap='round';ctx.lineJoin='round';},
+    sigMove(e){if(!this._sigD)return;const c=this.$refs.sigCanvas;if(!c)return;const rect=c.getBoundingClientRect();const t=e.touches?e.touches[0]:e;const x=t.clientX-rect.left;const y=t.clientY-rect.top;const ctx=c.getContext('2d');ctx.lineTo(x,y);ctx.stroke();this._sigX=x;this._sigY=y;},
+    sigUp(){this._sigD=false;},
+    sigClear(){const c=this.$refs.sigCanvas;if(!c)return;const ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);},
+    sigSave(){const c=this.$refs.sigCanvas;if(!c)return;const p=this.cur;if(!p)return;const url=c.toDataURL();if(!p.signatures)p.signatures=[];p.signatures.push({id:this.uid(),url,ts:new Date().toISOString()});this.save();this.ding('Signature saved');this.sigClear();},
+    // QR code
+    genQR(){const p=this.cur;if(!p)return;const txt=`${p.name} — ${this.$c(this.cTotal(p))} — ${p.address||''}`;const c=document.createElement('canvas');const size=256;c.width=size;c.height=size;const ctx=c.getContext('2d');const grid=33;const cell=size/grid;ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);let h=0;for(let i=0;i<txt.length;i++)h=((h<<5)-h)+txt.charCodeAt(i);const H=(n)=>{let r=0;for(let i=0;i<grid*grid;i++){r=(r*31+txt.charCodeAt(i%txt.length)+n)%2147483647;return r;}};const B=(r,c)=>{const v=(Math.sin(r*12.9898+c*78.233)*43758.5453);return(v-Math.floor(v))>0.5;};for(let i=0;i<grid;i++)for(let j=0;j<grid;j++){if(B(i,j)){ctx.fillStyle='#000';ctx.fillRect(j*cell,i*cell,cell+0.5,cell+0.5);}}const finder=(x,y)=>{ctx.fillStyle='#000';ctx.fillRect(x,y,7*cell,7*cell);ctx.fillStyle='#fff';ctx.fillRect(x+cell,y+cell,5*cell,5*cell);ctx.fillStyle='#000';ctx.fillRect(x+2*cell,y+2*cell,3*cell,3*cell);};finder(0,0);finder(size-7*cell,0);finder(0,size-7*cell);const url=c.toDataURL();if(!p.qrCodes)p.qrCodes=[];p.qrCodes.push({id:this.uid(),url,ts:new Date().toISOString()});this.save();this.ding('QR code generated');},
+    // PIN lock
+    pinSet(){const pin=window.prompt('Set 4-digit PIN (leave blank to remove):');if(pin===null)return;if(pin===''){localStorage.removeItem('sh_pin');this.ding('PIN removed');return;}if(!/^\d{4}$/.test(pin)){this.ding('Must be exactly 4 digits');return;}localStorage.setItem('sh_pin',pin);this.ding('PIN set');},
+    pinCheck(){const pin=localStorage.getItem('sh_pin');if(!pin)return true;const entered=window.prompt('Enter 4-digit PIN:');if(entered!==pin){this.ding('Wrong PIN');return false;}return true;},
   };}
 
   if('serviceWorker' in navigator){
