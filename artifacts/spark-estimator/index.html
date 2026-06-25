@@ -61,7 +61,10 @@
   <!-- HEADER -->
   <header class="bg-zinc-900 border-b border-zinc-800 flex-shrink-0 pt-safe">
     <div class="flex items-center justify-between px-4 py-2.5">
-      <img src="./logo.png" alt="Spark Homes" class="h-7 object-contain object-left" style="filter:brightness(0) invert(1);max-width:160px" />
+      <div class="flex items-center gap-2">
+        <img src="./logo.png" alt="Spark Homes" class="h-7 object-contain object-left" style="filter:brightness(0) invert(1);max-width:160px" />
+        <span x-show="!isOnline" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">OFFLINE</span>
+      </div>
       <div class="text-right" x-show="cur">
         <div class="text-[10px] text-zinc-500 uppercase tracking-wider leading-none mb-0.5">Total Estimate</div>
         <div class="text-lg font-black leading-none" style="color:#E05820" x-text="$c(total())"></div>
@@ -95,7 +98,11 @@
               <div class="flex-1 min-w-0">
                 <div class="font-bold truncate text-sm" x-text="p.name"></div>
                 <div class="text-xs text-zinc-500 truncate mt-0.5" x-text="p.address||'No address set'"></div>
-                <div class="text-[10px] text-zinc-700 mt-1" x-text="fmtDate(p.createdAt)"></div>
+                <div class="text-[10px] text-zinc-700 mt-1 flex items-center gap-1.5">
+                  <span x-text="fmtDate(p.createdAt)"></span>
+                  <a x-show="p.loc" :href="geoLink(p)" target="_blank" class="text-[#E05820]" @click.stop>📍</a>
+                  <span x-show="p.wtDur" class="text-zinc-600" x-text="'⏱ '+fmtSec(p.wtDur)"></span>
+                </div>
               </div>
               <div class="text-right shrink-0">
                 <div class="text-xl font-black" style="color:#E05820" x-text="$c(cTotal(p))"></div>
@@ -107,6 +114,7 @@
             </div>
             <div class="flex items-center justify-end gap-4 mt-3 pt-3 border-t border-zinc-800/60">
               <button @click.stop="dupP(p.id)" class="text-xs text-zinc-500 active:text-zinc-300">Duplicate</button>
+              <button @click.stop="compId=p.id;showCompare=true" class="text-xs text-zinc-500 active:text-[#E05820]">Compare</button>
               <button @click.stop="delPC(p.id)" class="text-xs text-red-500 active:text-red-300">Delete</button>
               <button @click.stop="selP(p.id);activeTab='estimate'" class="text-xs font-semibold active:opacity-70" style="color:#E05820">Open →</button>
             </div>
@@ -292,14 +300,52 @@
             </div>
           </div>
         </div>
+        <!-- Walkthrough Timer -->
+        <div class="px-4 py-2 flex items-center gap-3">
+          <div class="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 flex items-center gap-2">
+            <span class="text-sm">⏱</span>
+            <span class="text-sm font-bold font-mono" x-text="fmtWalk(cur)"></span>
+            <span x-show="cur?._wt" class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+          </div>
+          <button x-show="!cur?._wt" @click="startWalk()" class="bg-zinc-800 border border-zinc-700 text-xs font-semibold px-3 py-2 rounded-xl active:opacity-70">Start</button>
+          <button x-show="cur?._wt" @click="stopWalk()" class="bg-red-500/15 border border-red-500/30 text-red-400 text-xs font-semibold px-3 py-2 rounded-xl active:opacity-70">Stop</button>
+        </div>
+
+        <!-- Voice Notes -->
+        <div class="px-4 py-3">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Voice Notes</div>
+            <div class="flex items-center gap-2">
+              <span x-show="voRec?.state==='recording'" class="text-[10px] text-red-400 animate-pulse">REC</span>
+              <button x-show="!voRec||voRec.state==='inactive'" @click="startVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-zinc-700 active:opacity-70" style="color:#E05820">⏸ Record</button>
+              <button x-show="voRec?.state==='recording'" @click="stopVoRec()" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-500/30 text-red-400 active:opacity-70">■ Stop</button>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <template x-for="vn in (cur?.voiceNotes||[])" :key="vn.id">
+              <div class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 flex items-center gap-2">
+                <span class="text-sm">🔊</span>
+                <audio :src="vn.url" controls class="flex-1 h-8" style="filter:invert(1)"></audio>
+                <span class="text-[10px] text-zinc-500 font-mono" x-text="fmtSec(vn.dur)"></span>
+                <button @click="rmVoNote(cur,vn.id)" class="text-zinc-600 active:text-red-400 text-xs">✕</button>
+              </div>
+            </template>
+            <div x-show="!(cur?.voiceNotes||[]).length" class="text-[10px] text-zinc-700">Record voice memos while walking the property</div>
+          </div>
+        </div>
+
         <!-- Notes -->
-        <div class="p-4">
+        <div class="px-4">
           <div class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Site Notes</div>
           <textarea class="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-sm text-white resize-none focus:outline-none focus:border-[#E05820]" rows="3"
                     placeholder="General notes, access info, agent observations..."
                     :value="cur?.notes||''" @input="if(cur){cur.notes=$event.target.value;save()}"></textarea>
         </div>
         <div class="px-4 pb-4 space-y-3">
+          <button @click="copyTextSummary()" class="w-full bg-zinc-800 border border-zinc-700 text-white font-bold py-3 rounded-2xl active:opacity-80 flex items-center justify-center gap-2 text-sm">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+            Copy Text Summary
+          </button>
           <button @click="exportZip()" class="w-full text-white font-bold py-4 rounded-2xl active:opacity-80 flex items-center justify-center gap-2 text-sm" style="background:#E05820">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
             Export ZIP — Excel + Photos
@@ -606,6 +652,48 @@
     </div>
   </div>
 
+  <div x-show="showCompare" x-transition:enter="transition duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="fixed inset-0 z-50 flex items-end justify-center" style="max-width:480px;margin:0 auto">
+    <div @click="showCompare=false" class="absolute inset-0 bg-black/70"></div>
+    <div class="relative bg-zinc-900 rounded-t-3xl w-full p-6 up pb-safe max-h-[80vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-5"></div>
+      <h3 class="text-lg font-bold mb-4">Compare Projects</h3>
+      <div x-show="comp()">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl p-3 text-center">
+            <div class="text-xs text-zinc-500 mb-1">Current</div>
+            <div class="text-sm font-bold truncate" x-text="comp()?.a?.name"></div>
+            <div class="text-xl font-black mt-1" style="color:#E05820" x-text="$c(comp()?.a?.total)"></div>
+          </div>
+          <div class="text-zinc-500 text-xs">VS</div>
+          <div class="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl p-3 text-center">
+            <div class="text-xs text-zinc-500 mb-1">Selected</div>
+            <div class="text-sm font-bold truncate" x-text="comp()?.b?.name"></div>
+            <div class="text-xl font-black mt-1" style="color:#E05820" x-text="$c(comp()?.b?.total)"></div>
+          </div>
+        </div>
+        <div class="bg-zinc-800 border border-zinc-700 rounded-xl p-3 mb-4 text-center">
+          <div class="text-xs text-zinc-500">Difference</div>
+          <div class="text-2xl font-black" :class="comp()?.diff>0?'text-red-400':'text-green-400'" x-text="(comp()?.diff>0?'+':'')+$c(Math.abs(comp()?.diff))"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-zinc-500 mb-1">
+          <span x-text="comp()?.a?.name"></span>
+          <span x-text="comp()?.b?.name"></span>
+        </div>
+        <div class="flex items-center gap-2 mb-3">
+          <div class="h-2 bg-zinc-700 rounded-full flex-1 overflow-hidden"><div class="h-full rounded-full" style="background:#E05820" :style="'width:'+(comp()?.a?.total+comp()?.b?.total>0?(comp()?.a?.total/(comp()?.a?.total+comp()?.b?.total)*100):50)+'%'"></div></div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-zinc-500 mb-1">
+          <span x-text="comp()?.a?.done+'/'+comp()?.a?.tot+' groups'"></span>
+          <span x-text="comp()?.b?.done+'/'+comp()?.b?.tot+' groups'"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="h-2 bg-zinc-700 rounded-full flex-1 overflow-hidden"><div class="h-full rounded-full" style="background:#E05820" :style="'width:'+(comp()?.a?.tot+comp()?.b?.tot>0?(comp()?.a?.done/(comp()?.a?.tot+comp()?.b?.tot)*100):50)+'%'"></div></div>
+        </div>
+      </div>
+      <div x-show="!comp()" class="text-center py-8 text-zinc-500 text-sm">Select a different project to compare</div>
+    </div>
+  </div>
+
   <div x-show="viewPh" x-transition class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center" style="max-width:480px;margin:0 auto">
     <div class="flex-1 flex items-center justify-center w-full" @click="viewPh=null">
       <img x-show="viewPh" :src="viewPh?.dataUrl" class="max-w-full max-h-[80vh] object-contain" />
@@ -808,6 +896,9 @@
     toast:{on:false,msg:'',_t:null},
     phTag:'',
     photoTags:['HVAC','Foundation','Kitchen','Bathroom','Roof','Damage','Electrical','Plumbing','Appliances','Before','After'],
+    voRec:null,voStream:null,voChunks:[],
+    showCompare:false,compId:null,
+    isOnline:true,
 
     get cur(){return this.projects.find(p=>p.id===this.curId)||null;},
 
@@ -816,23 +907,65 @@
         this.projects=d.projects||[];this.curId=d.curId||null;this.gp=d.gp||{};}catch(e){}
       this.$watch('projects',()=>this.save(),{deep:true});
       this.$watch('gp',()=>this.save());
+      this.isOnline=navigator.onLine;
+      window.addEventListener('online',()=>{this.isOnline=true;this.ding('Back online');});
+      window.addEventListener('offline',()=>{this.isOnline=false;this.ding('Offline mode');});
     },
 
     save(){localStorage.setItem('sh_est_v3',JSON.stringify({projects:this.projects,curId:this.curId,gp:this.gp}));},
 
     ding(msg){clearTimeout(this.toast._t);this.toast.msg=msg;this.toast.on=true;this.toast._t=setTimeout(()=>{this.toast.on=false},2200);},
 
+    async startVoRec(){
+      const p=this.cur;if(!p){this.ding('Select a project first');return;}
+      if(!navigator.mediaDevices){this.ding('Voice not supported on this device');return;}
+      try{this.voStream=await navigator.mediaDevices.getUserMedia({audio:true});
+        this.voRec=new MediaRecorder(this.voStream);
+        this.voChunks=[];
+        this.voRec.ondataavailable=e=>{if(e.data.size>0)this.voChunks.push(e.data);};
+        this.voRec.onstop=()=>{const blob=new Blob(this.voChunks,{type:'audio/webm'});const url=URL.createObjectURL(blob);if(!p.voiceNotes)p.voiceNotes=[];p.voiceNotes.push({id:this.uid(),url,ts:new Date().toISOString(),dur:this._voDur});this.save();this.ding('Voice note saved');this._voDur=0;clearInterval(this._voT);};
+        this._voDur=0;this._voT=setInterval(()=>this._voDur++,1000);this.voRec.start();this.ding('Recording...');
+      }catch(e){this.ding('Microphone access denied');}
+    },
+    stopVoRec(){if(this.voRec&&this.voRec.state!=='inactive')this.voRec.stop();if(this.voStream){this.voStream.getTracks().forEach(t=>t.stop());this.voStream=null;}},
+    rmVoNote(p,vid){if(!p.voiceNotes)return;p.voiceNotes=p.voiceNotes.filter(v=>v.id!==vid);this.save();},
+    fmtSec(s){if(!s)return'0:00';const m=Math.floor(s/60);const r=s%60;return m+':'+String(r).padStart(2,'0');},
+
+    comp(){const a=this.projects.find(p=>p.id===this.curId);const b=this.projects.find(p=>p.id===this.compId);if(!a||!b)return null;return{
+      a:{name:a.name,total:this.cTotal(a),done:this.cProg(a).done,tot:this.cProg(a).total},
+      b:{name:b.name,total:this.cTotal(b),done:this.cProg(b).done,tot:this.cProg(b).total},
+      diff:this.cTotal(a)-this.cTotal(b),
+    };},
+
+    copyTextSummary(){
+      const p=this.cur;if(!p){this.ding('No project selected');return;}
+      const lines=[p.name+' — Repair Estimate'];if(p.address)lines.push(p.address);lines.push('');
+      const addLines=(label,gk,items)=>{if(this.isNA(p,gk))return;const checked=items.filter(i=>this.iChk(p,gk,i)&&!(p.di?.[gk]||[]).includes(i));if(!checked.length)return;lines.push(label);checked.forEach(i=>lines.push('  '+PL[i]?.name+' x'+this.iQty(p,gk,i)+' = '+this.$c(this.iTotal(p,gk,i))));};
+      for(const sec of SECS){for(const g of sec.groups){addLines(sec.label+' / '+g.label,sec.id+'_'+g.id,g.items);}}
+      for(const r of(p.rooms||[]))for(const g of(RT[r.type]?.groups||[]))addLines(r.label+' / '+g.label,r.id+'_'+g.id,g.items);
+      (p.ci||{});for(const gk in p.ci){const items=(p.ci[gk]||[]).filter(c=>c.on);if(items.length){lines.push('Custom');items.forEach(c=>lines.push('  '+c.name+' x'+c.qty+' = '+this.$c(c.qty*c.cost)));}}
+      lines.push('');lines.push('TOTAL: '+this.$c(this.cTotal(p)));
+      if(p.arv>0){const d=this.deal();lines.push('ARV: '+this.$c(p.arv));lines.push('MAO: '+this.$c(d.mao));lines.push('Rating: '+d.rating);}
+      const txt=lines.join('\n');navigator.clipboard.writeText(txt).then(()=>this.ding('Summary copied')).catch(()=>this.ding('Copy failed'));
+    },
+
+    startWalk(){const p=this.cur;if(!p)return;if(p._wt)return;this.ding('Timer started');p._wt=Date.now();this.save();},
+    stopWalk(){const p=this.cur;if(!p||!p._wt)return;const dur=Math.round((Date.now()-p._wt)/1000);p.wtDur=(p.wtDur||0)+dur;delete p._wt;this.save();this.ding('Walkthrough: '+this.fmtSec(p.wtDur));},
+    fmtWalk(p){if(!p)return'';if(p._wt){const cur=Math.round((Date.now()-p._wt)/1000);return this.fmtSec((p.wtDur||0)+cur);}return this.fmtSec(p.wtDur||0);},
+    geoLink(p){if(!p?.loc)return'';return`https://maps.google.com/?q=${p.loc.lat},${p.loc.lng}`;},
+
     createP(){
       if(!this.np.name.trim())return;
       const id=this.uid(),p={id,name:this.np.name.trim(),address:this.np.addr.trim(),
         createdAt:new Date().toISOString(),notes:'',arv:null,pp:null,hm:3,hcpm:2500,af:6,cc:1.5,
-        na:{},items:{},ci:{},di:{},po:{},rooms:[],photos:[]};
+        na:{},items:{},ci:{},di:{},po:{},rooms:[],photos:[],loc:null,wtDur:0};
       const b=Math.max(0,parseInt(this.np.beds)||0),ba=Math.max(0,parseInt(this.np.baths)||0),l=Math.max(0,parseInt(this.np.living)||0);
       for(let i=0;i<ba;i++)p.rooms.push({id:this.uid(),type:'bathroom',label:'Bathroom '+(i+1)});
       p.rooms.push({id:this.uid(),type:'kitchen',label:'Kitchen'});
       for(let i=0;i<b;i++)p.rooms.push({id:this.uid(),type:'bedroom',label:'Bedroom '+(i+1)});
       for(let i=0;i<l;i++)p.rooms.push({id:this.uid(),type:'living',label:'Living Area '+(i+1)});
       if(this.np.template){this.applyTemplate(p,this.np.template);}
+      if(navigator.geolocation)navigator.geolocation.getCurrentPosition(pos=>{p.loc={lat:pos.coords.latitude,lng:pos.coords.longitude};this.save();},()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
       this.projects.unshift(p);this.curId=id;this.np={name:'',addr:'',template:'',beds:3,baths:2,living:1};
       this.showNew=false;this.activeTab='estimate';this.save();
     },

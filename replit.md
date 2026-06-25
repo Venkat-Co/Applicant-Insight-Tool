@@ -42,12 +42,18 @@ A mobile-first PWA repair cost estimator for Spark Homes property walkthroughs. 
 
 ## Product
 
-- **Projects**: Create per-property walkthroughs with bed/bath/living pre-fill
+- **Projects**: Create per-property walkthroughs with bed/bath/living pre-fill, GPS auto-capture, walkthrough timer
 - **Estimate**: 110-item checklist across 19+ groups (Interior, Kitchen, Bath, Systems, Exterior)
 - **Photos**: Capture, tag, and filter property photos (HVAC, Foundation, etc.)
+- **Voice Notes**: Record audio memos directly on the property (no upload, no server)
+- **Walkthrough Timer**: Track time spent on each property
 - **Deal Analyzer**: 70% Rule calculator with MAO, profit, ROI, and deal rating
+- **Risk Flags**: Auto-flags high-cost items and structural-heavy projects
+- **Project Comparison**: Side-by-side compare two projects' costs
+- **Text Summary**: Copy estimate as SMS-ready text summary
 - **Export**: ZIP with Excel estimate + all photos; standalone Materials List
-- **Settings**: Global price defaults, JSON backup/export/restore
+- **Settings**: Global price defaults, JSON backup/export/restore, offline status badge
+- **PWA**: Service worker + manifest for full offline use
 
 ## User preferences
 
