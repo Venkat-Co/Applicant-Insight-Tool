@@ -304,7 +304,7 @@
         <div class="px-4 py-2 flex items-center gap-3">
           <div class="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 flex items-center gap-2">
             <span class="text-sm">⏱</span>
-            <span class="text-sm font-bold font-mono" x-text="fmtWalk(cur)"></span>
+            <span class="text-sm font-bold font-mono" x-text="(tTick||0),fmtWalk(cur)"></span>
             <span x-show="cur?._wt" class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
           </div>
           <button x-show="!cur?._wt" @click="startWalk()" class="bg-zinc-800 border border-zinc-700 text-xs font-semibold px-3 py-2 rounded-xl active:opacity-70">Start</button>
@@ -899,6 +899,7 @@
     voRec:null,voStream:null,voChunks:[],
     showCompare:false,compId:null,
     isOnline:true,
+    tTick:0,
 
     get cur(){return this.projects.find(p=>p.id===this.curId)||null;},
 
@@ -923,11 +924,22 @@
         this.voRec=new MediaRecorder(this.voStream);
         this.voChunks=[];
         this.voRec.ondataavailable=e=>{if(e.data.size>0)this.voChunks.push(e.data);};
-        this.voRec.onstop=()=>{const blob=new Blob(this.voChunks,{type:'audio/webm'});const url=URL.createObjectURL(blob);if(!p.voiceNotes)p.voiceNotes=[];p.voiceNotes.push({id:this.uid(),url,ts:new Date().toISOString(),dur:this._voDur});this.save();this.ding('Voice note saved');this._voDur=0;clearInterval(this._voT);};
-        this._voDur=0;this._voT=setInterval(()=>this._voDur++,1000);this.voRec.start();this.ding('Recording...');
+        this.voRec.onstop=()=>{
+          const blob=new Blob(this.voChunks,{type:'audio/webm'});const url=URL.createObjectURL(blob);
+          if(!p.voiceNotes)p.voiceNotes=[];
+          p.voiceNotes.push({id:this.uid(),url,ts:new Date().toISOString(),dur:this._voDur||0});
+          this.save();this.ding('Voice note saved');
+          this._voDur=0;clearInterval(this._voT);this._voT=null;
+          this.voRec=null;this.voChunks=[];this.voStream=null;
+        };
+        this._voDur=0;this._voT=setInterval(()=>this._voDur++,1000);
+        this.voRec.start();this.ding('Recording...');
       }catch(e){this.ding('Microphone access denied');}
     },
-    stopVoRec(){if(this.voRec&&this.voRec.state!=='inactive')this.voRec.stop();if(this.voStream){this.voStream.getTracks().forEach(t=>t.stop());this.voStream=null;}},
+    stopVoRec(){
+      if(this.voRec&&this.voRec.state!=='inactive')this.voRec.stop();
+      else{this.voRec=null;this.voChunks=[];this._voDur=0;clearInterval(this._voT);this._voT=null;this.ding('Recording stopped');}
+    },
     rmVoNote(p,vid){if(!p.voiceNotes)return;p.voiceNotes=p.voiceNotes.filter(v=>v.id!==vid);this.save();},
     fmtSec(s){if(!s)return'0:00';const m=Math.floor(s/60);const r=s%60;return m+':'+String(r).padStart(2,'0');},
 
@@ -946,11 +958,13 @@
       (p.ci||{});for(const gk in p.ci){const items=(p.ci[gk]||[]).filter(c=>c.on);if(items.length){lines.push('Custom');items.forEach(c=>lines.push('  '+c.name+' x'+c.qty+' = '+this.$c(c.qty*c.cost)));}}
       lines.push('');lines.push('TOTAL: '+this.$c(this.cTotal(p)));
       if(p.arv>0){const d=this.deal();lines.push('ARV: '+this.$c(p.arv));lines.push('MAO: '+this.$c(d.mao));lines.push('Rating: '+d.rating);}
-      const txt=lines.join('\n');navigator.clipboard.writeText(txt).then(()=>this.ding('Summary copied')).catch(()=>this.ding('Copy failed'));
+      const txt=lines.join('\n');
+      if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){navigator.clipboard.writeText(txt).then(()=>this.ding('Summary copied')).catch(()=>this.ding('Copy failed'));}
+      else{const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='position:fixed;opacity:0;pointer-events:none;';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,999999);try{const ok=document.execCommand('copy');document.body.removeChild(ta);this.ding(ok?'Summary copied':'Copy failed');}catch(e){document.body.removeChild(ta);this.ding('Copy failed');}}
     },
 
-    startWalk(){const p=this.cur;if(!p)return;if(p._wt)return;this.ding('Timer started');p._wt=Date.now();this.save();},
-    stopWalk(){const p=this.cur;if(!p||!p._wt)return;const dur=Math.round((Date.now()-p._wt)/1000);p.wtDur=(p.wtDur||0)+dur;delete p._wt;this.save();this.ding('Walkthrough: '+this.fmtSec(p.wtDur));},
+    startWalk(){const p=this.cur;if(!p)return;if(p._wt)return;this.ding('Timer started');p._wt=Date.now();this.save();this._wtInt=setInterval(()=>this.tTick++,1000);},
+    stopWalk(){const p=this.cur;if(!p||!p._wt)return;if(this._wtInt)clearInterval(this._wtInt);const dur=Math.round((Date.now()-p._wt)/1000);p.wtDur=(p.wtDur||0)+dur;delete p._wt;this.save();this.ding('Walkthrough: '+this.fmtSec(p.wtDur));},
     fmtWalk(p){if(!p)return'';if(p._wt){const cur=Math.round((Date.now()-p._wt)/1000);return this.fmtSec((p.wtDur||0)+cur);}return this.fmtSec(p.wtDur||0);},
     geoLink(p){if(!p?.loc)return'';return`https://maps.google.com/?q=${p.loc.lat},${p.loc.lng}`;},
 
