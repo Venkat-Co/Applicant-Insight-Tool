@@ -1,10 +1,11 @@
-# [Project name]
+# Spark Homes — Field Estimator
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A mobile-first PWA repair cost estimator for Spark Homes property walkthroughs. Single HTML file with offline support, 110+ repair items, deal analyzer, photo capture, and Excel export.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server
+- `pnpm --filter @workspace/spark-estimator run dev` — run the estimator app
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
@@ -19,26 +20,42 @@ _Replace the heading above with the project's name, and this line with one sente
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
+- Spark Estimator: Alpine.js + Tailwind CDN + JSZip + SheetJS (single HTML file)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/spark-estimator/index.html` — entire app (1162 lines, single self-contained file)
+- `artifacts/spark-estimator/public/sw.js` — service worker for offline support
+- `artifacts/spark-estimator/public/manifest.json` — PWA manifest
+- `artifacts/spark-estimator/public/logo.png` — Spark Homes logo
+- `artifacts/api-server/` — Express API backend
+- `lib/db/` — Drizzle ORM schema
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The estimator is a pure client-side HTML app (Alpine.js) rather than React — intentional for single-file portability and PWA offline caching
+- Data is stored in localStorage (`sh_est_v3` key); no server required for estimator
+- 110 price items are hardcoded in `PL` constant with item IDs (`ig-01` through `ex-23`)
+- 14 fixed groups (SECS) + 4 room types (RT) with per-room groups
+- Property templates (Cosmetic Flip, Full Gut, Rental) auto-populate repair items
+- Brand color: `#E05820` (Spark orange); dark background `#09090b`
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Projects**: Create per-property walkthroughs with bed/bath/living pre-fill
+- **Estimate**: 110-item checklist across 19+ groups (Interior, Kitchen, Bath, Systems, Exterior)
+- **Photos**: Capture, tag, and filter property photos (HVAC, Foundation, etc.)
+- **Deal Analyzer**: 70% Rule calculator with MAO, profit, ROI, and deal rating
+- **Export**: ZIP with Excel estimate + all photos; standalone Materials List
+- **Settings**: Global price defaults, JSON backup/export/restore
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Spark Homes brand must be preserved
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- `XLSX.utils.book_append_sheet(wb, ws, 'SheetName')` — the second argument is the sheet object, third is the name (order matters)
 
 ## Pointers
 
